@@ -295,55 +295,59 @@ Back to patient
             </ul>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              onClick={handleExportPdf}
-              className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash"
-            >
-              Export PDF
-            </button>
-            {patient?.phone && (
-              <>
+          <ul className="mt-6 divide-y divide-rule border border-rule bg-white/80" aria-label="Share this card">
+            {[
+              { label: 'Export PDF', hint: 'Download the card as a PDF', onClick: handleExportPdf, show: true },
+              { label: 'Share via WhatsApp', hint: 'Opens WhatsApp with the message ready', onClick: handleWhatsAppShare, show: !!patient?.phone },
+              { label: 'Share via SMS', hint: 'Opens your messages app with the text ready', onClick: handleSmsShare, show: !!patient?.phone },
+            ]
+              .filter((a) => a.show)
+              .map((a) => (
+                <li key={a.label}>
+                  <button
+                    onClick={a.onClick}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-wash"
+                  >
+                    <span>
+                      <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-ink">{a.label}</span>
+                      <span className="block text-[13px] text-graphite">{a.hint}</span>
+                    </span>
+                    <span aria-hidden="true" className="text-graphite">&rarr;</span>
+                  </button>
+                </li>
+              ))}
+            <li className="px-5 py-3.5">
+              <label htmlFor="card-email" className="block font-mono text-[12px] uppercase tracking-[0.14em] text-ink">
+                Email card
+              </label>
+              <span className="block text-[13px] text-graphite">Send the PDF to the patient's inbox</span>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  id="card-email"
+                  type="email"
+                  value={emailAddress}
+                  onChange={(e) => {
+                    setEmailAddress(e.target.value)
+                    setEmailSent(false)
+                  }}
+                  placeholder="patient@email.com"
+                  className="min-w-[220px] flex-1 border border-rule bg-white px-3 py-2 font-mono text-[12px] outline-none focus:border-seal"
+                />
                 <button
-                  onClick={handleWhatsAppShare}
-                  className="border border-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-seal transition-colors hover:bg-seal hover:text-paper"
+                  onClick={handleEmailSend}
+                  disabled={sendingEmail || !emailAddress}
+                  className="border border-seal bg-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper transition-colors hover:opacity-90 disabled:opacity-50"
                 >
-                  Share via WhatsApp
+                  {sendingEmail ? 'Sending...' : 'Send'}
                 </button>
-                <button
-                  onClick={handleSmsShare}
-                  className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash"
-                >
-                  Share via SMS
-                </button>
-              </>
-            )}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <input
-              type="email"
-              value={emailAddress}
-              onChange={(e) => {
-                setEmailAddress(e.target.value)
-                setEmailSent(false)
-              }}
-              placeholder="patient@email.com"
-              className="border border-rule px-3 py-2 font-mono text-[12px] outline-none focus:border-seal"
-            />
-            <button
-              onClick={handleEmailSend}
-              disabled={sendingEmail || !emailAddress}
-              className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash disabled:opacity-50"
-            >
-              {sendingEmail ? 'Sending…' : 'Email Card'}
-            </button>
-            {emailSent && (
-              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-seal">
-                Sent ✓
-              </span>
-            )}
-          </div>
+                {emailSent && (
+                  <span role="status" className="font-mono text-[11px] uppercase tracking-[0.12em] text-seal">
+                    Sent
+                  </span>
+                )}
+              </div>
+            </li>
+          </ul>
         </div>
       )}
     </AppLayout>

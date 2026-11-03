@@ -1005,48 +1005,35 @@ Back to patient
                 </Button>
               </div>
             ) : (
-              <>
-                <span className="border border-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-seal">
+              <div className="w-full">
+                <span className="inline-block border border-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-seal">
                   Confirmed
                 </span>
-                <Button
-                  variant="quiet"
-                  onClick={() => navigate(`/app/sessions/${sessionId}/card`)}
-                >
-                  View Patient Card
-                </Button>
-                <button
-                  onClick={() => navigate(`/app/sessions/${sessionId}/referral`)}
-                  className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash"
-                >
-                  Referral Summary
-                </button>
-                <button
-                  onClick={handleExportFhir}
-                  className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash"
-                >
-                  Export FHIR
-                </button>
-                <button
-                  onClick={handleExportPdf}
-                  className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash"
-                >
-                  Export PDF
-                </button>
-                <button
-                  onClick={handlePrescriptionPdf}
-                  className="border border-seal bg-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper transition-colors hover:opacity-90"
-                >
-                  Print prescription
-                </button>
-                <button
-                  onClick={handleSendPrescription}
-                  className="border border-rule px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite transition-colors hover:bg-wash"
-                >
-                  Send prescription
-                </button>
-                {rxMsg && <p className="w-full text-[14px] text-graphite">{rxMsg}</p>}
-              </>
+                <ul className="mt-4 divide-y divide-rule border border-rule bg-white/80" aria-label="Actions for this case sheet">
+                  {[
+                    { label: 'View Patient Card', hint: 'Plain-language summary for the patient', onClick: () => navigate(`/app/sessions/${sessionId}/card`) },
+                    { label: 'Referral Summary', hint: 'Letter for a specialist', onClick: () => navigate(`/app/sessions/${sessionId}/referral`) },
+                    { label: 'Print prescription', hint: 'Opens a printable PDF with your registration number', onClick: handlePrescriptionPdf },
+                    { label: 'Send prescription', hint: 'Email the PDF to the patient, WhatsApp note if a phone is on file', onClick: handleSendPrescription },
+                    { label: 'Export PDF', hint: 'Full case sheet as a PDF', onClick: handleExportPdf },
+                    { label: 'Export FHIR', hint: 'Structured record for other health systems', onClick: handleExportFhir },
+                  ].map((a) => (
+                    <li key={a.label}>
+                      <button
+                        onClick={a.onClick}
+                        className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-wash"
+                      >
+                        <span>
+                          <span className="block font-mono text-[12px] uppercase tracking-[0.14em] text-ink">{a.label}</span>
+                          <span className="block text-[13px] text-graphite">{a.hint}</span>
+                        </span>
+                        <span aria-hidden="true" className="text-graphite">&rarr;</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {rxMsg && <p className="mt-3 text-[14px] text-graphite" role="status">{rxMsg}</p>}
+              </div>
             )}
           </div>
         </div>
