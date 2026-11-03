@@ -9,7 +9,7 @@ export default function Contact() {
     <div className="min-h-screen">
       <PublicNav />
 
-      <div className="mx-auto max-w-2xl px-6 py-20">
+      <div className="mx-auto max-w-4xl px-6 py-20">
         <BackButton fallback="/" className="mb-8" />
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
           Contact

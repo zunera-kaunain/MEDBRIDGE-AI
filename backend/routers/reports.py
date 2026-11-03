@@ -9,6 +9,7 @@ generated from a confirmed report — a patient must never see clinical
 content the doctor has not signed off on.
 """
 from services import pdf as pdf_service
+from services import prescription as prescription_service
 from services import email as email_service
 from fastapi.responses import Response
 from datetime import datetime, timezone
@@ -30,6 +31,7 @@ from services import nlp
 from services import fhir
 from services import icd as icd_service
 from services import drug_interactions as interaction_service
+from services.allergy_check import SafetyCheck, run_safety_check
 from services import reminders as reminder_service
 
 router = APIRouter(prefix="/api/sessions", tags=["reports"])
@@ -227,6 +229,26 @@ async def check_drug_interactions(
 
     updated = await db.reports().find_one({"session_id": session_id})
     return Report(**updated)
+
+
+@router.get("/{session_id}/report/safety", response_model=SafetyCheck)
+async def report_safety_check(
+    session_id: str,
+    current: Doctor = Depends(get_current_doctor),
+) -> SafetyCheck:
+    """Live safety screen: the report's medicines against the patient's
+    recorded allergies and the curated interaction table. Nothing is stored;
+    it is recomputed every time so it always reflects the latest edits."""
+    session = await _owned_session(session_id, current.id)
+    patient = await _owned_patient(session.patient_id, current.id)
+    doc = await db.reports().find_one({"session_id": session_id})
+    if doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Case sheet not generated yet"
+        )
+    report = Report(**doc)
+    names = [m.name.text for m in report.medications]
+    return run_safety_check(patient.allergies, names)
 
 
 @router.post("/{session_id}/report/confirm", response_model=Report)
@@ -619,6 +641,88 @@ async def export_pdf(
             "Content-Disposition": f'attachment; filename="case-sheet-{patient.short_id}.pdf"'
         },
     )
+
+async def _confirmed_rx_context(session_id: str, current: Doctor):
+    session = await _owned_session(session_id, current.id)
+    report_doc = await db.reports().find_one({"session_id": session_id})
+    if report_doc is None:
+        raise HTTPException(status_code=404, detail="Case sheet not generated yet")
+    report = Report(**report_doc)
+    if not report.confirmed:
+        raise HTTPException(
+            status_code=400, detail="Confirm the case sheet before issuing a prescription"
+        )
+    patient = await _owned_patient(session.patient_id, current.id)
+    return report, patient
+
+
+@router.get("/{session_id}/prescription.pdf")
+async def export_prescription_pdf(
+    session_id: str,
+    current: Doctor = Depends(get_current_doctor),
+) -> Response:
+    """Printable prescription with the doctor's registration number."""
+    report, patient = await _confirmed_rx_context(session_id, current)
+    pdf_bytes = prescription_service.build_prescription_pdf(report, patient, current)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="prescription-{patient.short_id}.pdf"'
+        },
+    )
+
+
+@router.post("/{session_id}/prescription/send")
+async def send_prescription(
+    session_id: str,
+    current: Doctor = Depends(get_current_doctor),
+) -> dict:
+    """Email the prescription PDF to the patient; WhatsApp gets a short note
+    (WhatsApp here is text-only, see services/whatsapp.py)."""
+    import asyncio
+
+    from services import whatsapp as whatsapp_service
+
+    report, patient = await _confirmed_rx_context(session_id, current)
+    if not patient.email and not patient.phone:
+        raise HTTPException(
+            status_code=400, detail="This patient has no email or phone on record"
+        )
+
+    email_sent = False
+    whatsapp_sent = False
+    if patient.email:
+        pdf_bytes = await asyncio.to_thread(
+            prescription_service.build_prescription_pdf, report, patient, current
+        )
+        await asyncio.to_thread(
+            email_service.send_email_with_attachments,
+            to_address=patient.email,
+            subject=f"Your prescription - {patient.full_name}",
+            body=(
+                f"Dear {patient.full_name},\n\n"
+                f"Your prescription from Dr. {current.full_name} is attached.\n\n"
+                "Regards,\nMedBridge AI"
+            ),
+            attachments=[
+                email_service.EmailAttachment(
+                    filename=f"prescription-{patient.short_id}.pdf", content=pdf_bytes
+                )
+            ],
+        )
+        email_sent = True
+    if patient.phone:
+        meds = ", ".join(m.name.text for m in report.medications[:6]) or "no medicines"
+        whatsapp_sent = await whatsapp_service.send_whatsapp_message(
+            patient.phone,
+            f"Hi {patient.full_name}, your prescription from Dr. {current.full_name} "
+            f"({meds}) "
+            + ("has been emailed to you." if email_sent else "is ready at the clinic.")
+            + " - MedBridge AI",
+        )
+    return {"email_sent": email_sent, "whatsapp_sent": whatsapp_sent}
+
 
 @router.get("/{session_id}/card/pdf")
 async def export_card_pdf(

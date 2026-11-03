@@ -1,3 +1,4 @@
+import { LoadingBlock } from '../../components/states'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -192,10 +193,8 @@ export default function Patients() {
 
       <div className="mt-6 rounded-2xl border border-rule/80 bg-white/90 shadow-[0_10px_30px_-22px_rgba(22,33,28,0.4)] overflow-hidden">
         {loading ? (
-          <div className="px-6 py-14 text-center">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
-              Loading records…
-            </p>
+          <div className="px-6 py-6">
+            <LoadingBlock label="Loading patients" rows={5} />
           </div>
         ) : rows.length === 0 ? (
           <div className="px-6 py-14 text-center">

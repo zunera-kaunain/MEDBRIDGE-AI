@@ -47,11 +47,6 @@ export default function ReceptionistLogin() {
             <Link to="/receptionist/register" className="text-seal underline underline-offset-2">
               Create an account
             </Link>
-            <br />
-            Doctor?{' '}
-            <Link to="/login" className="text-seal underline underline-offset-2">
-              Sign in here
-            </Link>
           </>
         }
       >
@@ -65,6 +60,15 @@ export default function ReceptionistLogin() {
           </div>
         )}
         {error && <ErrorNotice message={error} />}
+        {error.startsWith('Please verify') && (
+          <Link
+            to="/check-email"
+            state={{ email, role: 'receptionist' }}
+            className="block text-[14px] font-semibold text-seal underline underline-offset-2"
+          >
+            Resend the confirmation email
+          </Link>
+        )}
 
           <Field
             label="Email"

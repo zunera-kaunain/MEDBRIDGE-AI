@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import { useAuth } from './lib/auth'
+import { justSignedOut } from './lib/signOutFlag'
+import VerifyEmail from './pages/auth/VerifyEmail'
+import CheckEmail from './pages/auth/CheckEmail'
 import { useReceptionistAuth } from './lib/receptionistAuth'
 import Login from './pages/auth/Login'
 import Landing from './pages/Landing'
@@ -36,14 +39,14 @@ import { usePageTitle } from './hooks/usePageTitle'
 function RequireAuth({ children }: { children: ReactNode }) {
   const { doctor, loading } = useAuth()
   if (loading) return <LoadingScreen />
-  if (!doctor) return <Navigate to="/login" replace />
+  if (!doctor) return <Navigate to={justSignedOut() ? '/' : '/login'} replace />
   return <>{children}</>
 }
 
 function RequireProfile({ children }: { children: ReactNode }) {
   const { doctor, loading } = useAuth()
   if (loading) return <LoadingScreen />
-  if (!doctor) return <Navigate to="/login" replace />
+  if (!doctor) return <Navigate to={justSignedOut() ? '/' : '/login'} replace />
   if (!doctor.profile_complete) return <Navigate to="/complete-profile" replace />
   return <>{children}</>
 }
@@ -51,7 +54,8 @@ function RequireProfile({ children }: { children: ReactNode }) {
 function RequireReceptionist({ children }: { children: ReactNode }) {
   const { receptionist, loading } = useReceptionistAuth()
   if (loading) return <LoadingScreen />
-  if (!receptionist) return <Navigate to="/receptionist/login" replace />
+  if (!receptionist)
+    return <Navigate to={justSignedOut() ? '/' : '/receptionist/login'} replace />
   return <>{children}</>
 }
 
@@ -85,6 +89,8 @@ export default function App() {
         <Route path="/terms" element={<Terms />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/check-email" element={<CheckEmail />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/receptionist/login" element={<ReceptionistLogin />} />

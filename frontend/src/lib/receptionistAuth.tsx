@@ -31,6 +31,7 @@ import {
   setSessionNotice,
 } from './api'
 import type { ReceptionistPublic, ReceptionistTokenResponse } from '../types'
+import { markSignedOut } from './signOutFlag'
 
 interface ReceptionistAuthState {
   receptionist: ReceptionistPublic | null
@@ -39,6 +40,7 @@ interface ReceptionistAuthState {
   register: (email: string, password: string, fullName: string) => Promise<void>
   signInWithGoogle: (credential: string) => Promise<void>
   signOut: () => void
+  updateReceptionist: (r: ReceptionistPublic) => void
 }
 
 const ReceptionistAuthContext = createContext<ReceptionistAuthState | null>(null)
@@ -73,13 +75,12 @@ export function ReceptionistAuthProvider({ children }: { children: ReactNode }) 
 
   const register = useCallback(
     async (email: string, password: string, fullName: string) => {
-      const res = await api<ReceptionistTokenResponse>('/auth/receptionist/register', {
+      // Must confirm email before signing in, so no token is issued here.
+      await api('/auth/receptionist/register', {
         method: 'POST',
         body: { email, password, full_name: fullName },
         auth: false,
       })
-      setReceptionistToken(res.access_token)
-      setReceptionist(res.receptionist)
     },
     [],
   )
@@ -95,12 +96,13 @@ export function ReceptionistAuthProvider({ children }: { children: ReactNode }) 
   }, [])
 
   const signOut = useCallback(() => {
+    markSignedOut()
     clearReceptionistToken()
     setReceptionist(null)
   }, [])
 
   const value = useMemo(
-    () => ({ receptionist, loading, signIn, register, signInWithGoogle, signOut }),
+    () => ({ receptionist, loading, signIn, register, signInWithGoogle, signOut, updateReceptionist: setReceptionist }),
     [receptionist, loading, signIn, register, signInWithGoogle, signOut],
   )
 

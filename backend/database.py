@@ -66,6 +66,10 @@ def referral_summaries():
     return get_db()["referral_summaries"]
 
 
+def vitals():
+    return get_db()["vitals"]
+
+
 async def ensure_indexes() -> None:
     """Create indexes. Idempotent — safe to run on every startup."""
     await doctors().create_index("email", unique=True)
@@ -79,6 +83,7 @@ async def ensure_indexes() -> None:
     await patients().create_index([("doctor_id", 1), ("phone", 1)])
     await sessions().create_index([("doctor_id", 1), ("encounter_start", -1)])
     await sessions().create_index("patient_id")
+    await vitals().create_index([("patient_id", 1), ("recorded_at", 1)])
     await reports().create_index("session_id", unique=True)
     await patient_cards().create_index([("session_id", 1), ("language", 1)])
     await reminders().create_index([("sent", 1), ("send_at", 1)])

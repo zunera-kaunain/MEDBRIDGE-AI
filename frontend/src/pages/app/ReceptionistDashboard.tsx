@@ -93,7 +93,7 @@ export default function ReceptionistDashboard() {
     <div className="min-h-screen">
       <PublicNav />
 
-      <div className="mx-auto max-w-5xl px-6 py-12">
+      <div className="mx-auto max-w-[1560px] px-6 py-12">
         <BackButton fallback="/" className="mb-6 block" />
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-seal">
           Front desk

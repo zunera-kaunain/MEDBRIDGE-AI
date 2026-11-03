@@ -5,7 +5,7 @@ Doctors are the only users of this system. Patients do not log in.
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from .common import AuthProvider, VerificationStatus, new_id, utcnow
 
@@ -16,6 +16,29 @@ class DoctorRegister(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
     full_name: str
+
+
+class AboutUpdate(BaseModel):
+    """Editable "about me": free-text bio + a small profile picture.
+
+    The picture arrives as a data URL (the browser shrinks it to ~256px
+    first), stored inline on the user's document — fine at this scale and
+    avoids a file-storage dependency. Empty string clears it.
+    """
+
+    bio: str | None = Field(default=None, max_length=600)
+    avatar: str | None = None
+
+    @field_validator("avatar")
+    @classmethod
+    def _check_avatar(cls, v: str | None) -> str | None:
+        if not v:
+            return None
+        if not v.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):
+            raise ValueError("Profile picture must be a JPEG, PNG or WebP image")
+        if len(v) > 150_000:
+            raise ValueError("Profile picture is too large")
+        return v
 
 
 class DoctorLogin(BaseModel):
@@ -56,6 +79,12 @@ class Doctor(BaseModel):
     clinic_name: str | None = None
     clinic_address: str | None = None
     credential_document_url: str | None = None
+    bio: str | None = None
+    avatar: str | None = None
+
+    # Accounts created before email verification existed have no stored
+    # value, so they default to verified. New email sign-ups set False.
+    email_verified: bool = True
 
     verification_status: VerificationStatus = VerificationStatus.PENDING
     profile_complete: bool = False
@@ -76,6 +105,8 @@ class DoctorPublic(BaseModel):
     verification_status: VerificationStatus
     profile_complete: bool
     created_at: datetime
+    bio: str | None = None
+    avatar: str | None = None
 
 
 class DoctorForRouting(BaseModel):
@@ -88,6 +119,13 @@ class DoctorForRouting(BaseModel):
     full_name: str
     specialization: str | None
     qualification: str | None
+
+
+class PendingVerification(BaseModel):
+    """Returned by sign-up: the account exists but must confirm its email."""
+
+    message: str
+    email: str
 
 
 class TokenResponse(BaseModel):

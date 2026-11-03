@@ -6,6 +6,21 @@ interface ChatMessage {
   text: string
 }
 
+function Bullets({ text }: { text: string }) {
+  const lines = text
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\*\*/g, '').trim())
+    .filter(Boolean)
+  if (lines.length <= 1) return <>{lines[0] ?? text}</>
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      {lines.map((l, i) => (
+        <li key={i}>{l}</li>
+      ))}
+    </ul>
+  )
+}
+
 export function PatientChat({ patientId }: { patientId: string }) {
   const [open, setOpen] = useState(false)
   const [question, setQuestion] = useState('')
@@ -76,7 +91,7 @@ export function PatientChat({ patientId }: { patientId: string }) {
                       : 'border border-rule bg-wash text-ink'
                   }`}
                 >
-                  {m.text}
+                  {m.role === 'assistant' ? <Bullets text={m.text} /> : m.text}
                 </div>
               </div>
             ))}

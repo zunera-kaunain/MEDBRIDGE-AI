@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../lib/auth'
+import { RoleChooserButton } from './RoleChooser'
 import { useReceptionistAuth } from '../lib/receptionistAuth'
 
 /**
@@ -24,7 +25,7 @@ export function PublicNav() {
   if (receptionist) {
     return (
       <div className="border-b border-rule/70 bg-white/75 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 sm:gap-x-8">
             <Link
               to="/receptionist/profile"
@@ -62,7 +63,7 @@ export function PublicNav() {
   if (doctor) {
     return (
       <div className="border-b border-rule/70 bg-white/75 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 sm:gap-x-8">
             <Link
               to="/app/profile"
@@ -100,7 +101,7 @@ export function PublicNav() {
   // Signed-out visitor — the marketing nav.
   return (
     <div className="sm:sticky sm:top-0 z-20 border-b border-rule/70 bg-paper/75 backdrop-blur-md">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
+      <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
         <Link to="/" className="font-display text-xl font-medium text-ink">
           MedBridge AI
         </Link>
@@ -117,18 +118,12 @@ export function PublicNav() {
             </Link>
           </nav>
           <span className="hidden h-4 w-px bg-rule sm:inline-block" />
-          <Link
-            to="/login"
-            className="font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-          >
-            Sign In
-          </Link>
-          <Link
-            to="/register"
-            className="rounded-lg border border-seal px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] text-seal transition-colors hover:bg-seal hover:text-paper"
-          >
-            Get Started
-          </Link>
+          <RoleChooserButton mode="signin" className="font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink">
+Sign In
+</RoleChooserButton>
+          <RoleChooserButton mode="signup" className="rounded-lg border border-seal px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] text-seal transition-colors hover:bg-seal hover:text-paper">
+Get Started
+</RoleChooserButton>
         </div>
       </div>
     </div>

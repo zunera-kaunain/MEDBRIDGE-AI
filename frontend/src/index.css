@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,500;0,600;0,700;0,800;1,500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
 
 @import "tailwindcss";
 
@@ -16,9 +16,9 @@
 @theme {
   --color-paper: #fbfaf7;   /* case sheet stock */
   --color-wash: #ede9df;    /* filled fields, muted bands */
-  --color-rule: #d9d5cb;    /* ruled lines, borders */
-  --color-ink: #16211c;     /* fountain-pen near-black, green undertone */
-  --color-graphite: #5c655f; /* secondary text */
+  --color-rule: #cfcabd;    /* ruled lines, borders */
+  --color-ink: #0a1410;     /* fountain-pen near-black, green undertone */
+  --color-graphite: #36413b; /* secondary text */
   --color-seal: #0f5c4a;    /* the stamp — primary actions, confirmed state */
   --color-flag: #b4532a;    /* red-pen correction — errors, low confidence */
   --color-caution: #8a6d1f; /* amber — medium confidence */
@@ -28,6 +28,10 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
+html {
+  /* One global knob for "bigger text": everything in rem scales with this. */
+  font-size: 17.5px;
+}
 html,
 body,
 #root {
@@ -38,8 +42,18 @@ body {
   background-color: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
 }
+
+/* Headings and display text: heavier and darker everywhere. */
+h1, h2, h3, h4, .font-display {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.font-mono { font-weight: 600; }
+input, textarea, select { font-weight: 500; color: var(--color-ink); }
+::placeholder { color: #6b746e; opacity: 1; }
 
 /* Visible keyboard focus everywhere — non-negotiable quality floor. */
 :focus-visible {
@@ -126,4 +140,10 @@ body {
   background-size: 200% 100%;
   animation: mb-shimmer 1.4s linear infinite;
   border-radius: 0.5rem;
+}
+
+/* Touch screens: buttons, tabs and form controls get a comfortable tap size. */
+@media (pointer: coarse) {
+  button, [role='tab'], select, input:not([type='checkbox']):not([type='radio']) { min-height: 44px; }
+  input[type='checkbox'], input[type='radio'] { width: 20px; height: 20px; }
 }

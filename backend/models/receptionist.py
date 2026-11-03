@@ -37,6 +37,9 @@ class Receptionist(BaseModel):
     auth_provider: AuthProvider
     full_name: str
     created_at: datetime = Field(default_factory=utcnow)
+    bio: str | None = None
+    avatar: str | None = None
+    email_verified: bool = True  # older accounts count as verified
 
 
 class ReceptionistPublic(BaseModel):
@@ -46,6 +49,8 @@ class ReceptionistPublic(BaseModel):
     email: EmailStr
     full_name: str
     created_at: datetime
+    bio: str | None = None
+    avatar: str | None = None
 
 
 class ReceptionistTokenResponse(BaseModel):

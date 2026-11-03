@@ -7,7 +7,7 @@ export default function About() {
     <div className="min-h-screen">
       <PublicNav />
 
-      <div className="mx-auto max-w-3xl px-6 py-20">
+      <div className="mx-auto max-w-5xl px-6 py-20">
         <BackButton fallback="/" className="mb-8" />
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
           About

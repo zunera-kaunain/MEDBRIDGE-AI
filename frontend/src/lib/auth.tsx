@@ -22,6 +22,7 @@ import {
 } from 'react'
 
 import { ApiError, api, clearToken, getToken, setSessionNotice, setToken } from './api'
+import { markSignedOut } from './signOutFlag'
 import type { DoctorProfileInput, DoctorPublic, TokenResponse } from '../types'
 
 interface AuthState {
@@ -36,6 +37,7 @@ interface AuthState {
   signInWithGoogle: (credential: string) => Promise<DoctorPublic>
   saveProfile: (profile: DoctorProfileInput) => Promise<void>
   signOut: () => void
+  updateDoctor: (d: DoctorPublic) => void
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -72,13 +74,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (email: string, password: string, fullName: string) => {
-      const res = await api<TokenResponse>('/auth/register', {
+      // The account must confirm its email before it can sign in, so there
+      // is no token here — the caller sends the person to "check your email".
+      await api('/auth/register', {
         method: 'POST',
         body: { email, password, full_name: fullName },
         auth: false,
       })
-      setToken(res.access_token)
-      setDoctor(res.doctor)
     },
     [],
   )
@@ -103,12 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(() => {
+    markSignedOut()
     clearToken()
     setDoctor(null)
   }, [])
 
   const value = useMemo(
-    () => ({ doctor, loading, signIn, register, signInWithGoogle, saveProfile, signOut }),
+    () => ({ doctor, loading, signIn, register, signInWithGoogle, saveProfile, signOut, updateDoctor: setDoctor }),
     [doctor, loading, signIn, register, signInWithGoogle, saveProfile, signOut],
   )
 

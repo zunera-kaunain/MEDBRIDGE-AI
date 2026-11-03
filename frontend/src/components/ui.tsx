@@ -150,13 +150,28 @@ export function Button({
    Notices
 ------------------------------------------------------------------------- */
 
-export function ErrorNotice({ message }: { message: string }) {
+export function ErrorNotice({
+  message,
+  onRetry,
+}: {
+  message: string
+  onRetry?: () => void
+}) {
   return (
     <div
       role="alert"
-      className="border-l-2 border-flag bg-flag/5 px-3 py-2 text-sm text-flag"
+      className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-flag bg-flag/5 px-3 py-2 text-sm font-medium text-flag"
     >
-      {message}
+      <span>{message}</span>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded-lg border border-flag px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] hover:bg-flag hover:text-paper"
+        >
+          Try again
+        </button>
+      )}
     </div>
   )
 }
@@ -171,8 +186,8 @@ export function Stamp({
   status: 'pending' | 'verified' | 'rejected'
 }) {
   const label = {
-    pending: 'Verification pending',
-    verified: 'Verified',
+    pending: 'Awaiting admin approval',
+    verified: 'Approved by admin',
     rejected: 'Not accepted',
   }[status]
 

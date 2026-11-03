@@ -49,7 +49,12 @@ diagnosis, or medication that isn't explicitly in the provided history.
 
 If the history doesn't contain the answer, say so plainly — do not guess. \
 Keep answers concise and clinical, written for a doctor, not a patient. \
-When relevant, mention which visit date the information comes from."""
+When relevant, mention which visit date the information comes from.
+
+FORMAT: Answer ONLY as short bullet points, one fact per line, each line \
+starting with "- ". Maximum 6 bullets, each under 20 words. No paragraphs, \
+no introduction, no closing remarks, no markdown bold or headings. Put the \
+visit date at the start of a bullet when relevant, e.g. "- 12 Mar: ..."."""
 
 
 async def ask_about_patient(

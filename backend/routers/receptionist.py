@@ -110,6 +110,7 @@ async def register_patient(
         abha_id=payload.abha_id,
         preferred_language=payload.preferred_language,
         intake_chief_complaint=payload.chief_complaint,
+        allergies=payload.allergies,
         registered_by_receptionist_id=current.id,
     )
     await db.patients().insert_one(patient.model_dump())
@@ -196,6 +197,7 @@ async def list_patients(
                 intake_chief_complaint=p.get("intake_chief_complaint"),
                 latest_session_status=latest_status_by_patient.get(p["id"]),
                 next_followup_at=next_followup_by_patient.get(p["id"]),
+                registered_at=p.get("created_at"),
             )
         )
     return summaries

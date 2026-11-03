@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 export function PublicFooter() {
   return (
     <footer className="border-t border-rule bg-wash py-10">
-      <div className="mx-auto flex max-w-5xl flex-col items-center gap-4 px-6 text-center sm:flex-row sm:justify-between sm:text-left">
+      <div className="mx-auto flex max-w-[1560px] flex-col items-center gap-4 px-6 text-center sm:flex-row sm:justify-between sm:text-left">
         <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-graphite">
           MedBridge AI · Final-year capstone, VTU
         </p>

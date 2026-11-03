@@ -11,6 +11,8 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../lib/auth'
 import { BackButton } from './BackButton'
+import { Shortcuts } from './Shortcuts'
+import { ServerStatus } from './ServerStatus'
 
 const navItem =
   'font-mono text-[11px] uppercase tracking-[0.14em] pb-1 border-b-2 transition-colors'
@@ -33,7 +35,7 @@ export function AppLayout({
   return (
     <div className="relative z-10 min-h-screen">
       <header className="sm:sticky sm:top-0 z-20 border-b border-rule/70 bg-white/75 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6">
           <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 sm:gap-x-8">
             <Link
               to="/app/profile"
@@ -99,13 +101,15 @@ export function AppLayout({
           </div>
         </div>
       </header>
+      <ServerStatus />
 
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-[1560px] px-4 py-8 sm:px-6 sm:py-10">
         {back === 'auto' && (
           <BackButton fallback={pathname === '/app' ? '/' : '/app'} className="mb-5 block" />
         )}
         {children}
       </div>
+      <Shortcuts />
     </div>
   )
 }

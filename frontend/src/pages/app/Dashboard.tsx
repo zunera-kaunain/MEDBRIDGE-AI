@@ -1,3 +1,4 @@
+import { LoadingBlock } from '../../components/states'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
@@ -5,6 +6,9 @@ import { api } from '../../lib/api'
 import { AppLayout } from '../../components/AppLayout'
 import { Button, ErrorNotice, Field, SelectField, Stamp } from '../../components/ui'
 import { RecordingPanel } from '../../components/RecordingPanel'
+import { WaitingQueue } from '../../components/WaitingQueue'
+import { TimeSaved } from '../../components/TimeSaved'
+import { OnboardingTour } from '../../components/OnboardingTour'
 import { SessionInfoStrip } from '../../components/SessionInfoStrip'
 import {
   LANGUAGE_LABELS,
@@ -177,6 +181,10 @@ export default function Dashboard() {
 
       {!rawSessionId && (
         <>
+          <OnboardingTour />
+          <TimeSaved />
+          <WaitingQueue />
+
           <div className="mt-8 flex items-center justify-between">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
               Patient
@@ -339,9 +347,7 @@ export default function Dashboard() {
           ) : activeSession ? (
             <RecordingPanel sessionId={sessionId} />
           ) : (
-            <p className="mt-4 font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
-              Loading session…
-            </p>
+            <LoadingBlock label="Loading session" rows={2} />
           )}
         </div>
       )}

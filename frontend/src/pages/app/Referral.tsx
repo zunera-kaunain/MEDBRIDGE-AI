@@ -1,3 +1,5 @@
+import { LoadingBlock } from '../../components/states'
+import { BACK_CLASS, BackArrow } from '../../components/BackButton'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -143,10 +145,11 @@ export default function ReferralPage() {
       {patientId && (
         <button
           onClick={() => navigate(`/app/patients/${patientId}`)}
-          className="mb-3 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-        >
-          ← Back to patient
-        </button>
+          className={`${BACK_CLASS} mb-3`}
+>
+<BackArrow />
+Back to patient
+</button>
       )}
 
       <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
@@ -161,9 +164,7 @@ export default function ReferralPage() {
       )}
 
       {loading ? (
-        <p className="mt-8 px-6 py-14 text-center font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
-          Loading
-        </p>
+        <LoadingBlock label="Loading referral" rows={3} />
       ) : showForm ? (
         <div className="mt-8 rounded-2xl border border-rule/80 bg-white/90 shadow-[0_10px_30px_-22px_rgba(22,33,28,0.4)] overflow-hidden px-7 py-7">
           {!referral && (

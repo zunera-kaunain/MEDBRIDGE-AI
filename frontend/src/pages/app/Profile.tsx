@@ -4,6 +4,8 @@ import { useAuth } from '../../lib/auth'
 import { AppLayout } from '../../components/AppLayout'
 import { DeleteAccountSection } from '../../components/DeleteAccountSection'
 import { Stamp } from '../../components/ui'
+import { Avatar, ProfileAbout } from '../../components/ProfileAbout'
+import type { DoctorPublic } from '../../types'
 
 // Small line-art icons, same thin-stroke style as the doodle background —
 // kept local to this page rather than exported, since nothing else needs
@@ -53,17 +55,6 @@ function IconCalendar({ className }: { className?: string }) {
   )
 }
 
-function initials(name: string) {
-  return (
-    name
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join('') || '—'
-  )
-}
-
 const STATUS_NOTE: Record<string, { border: string; bg: string; body: string }> = {
   pending: {
     border: 'border-caution',
@@ -83,7 +74,7 @@ const STATUS_NOTE: Record<string, { border: string; bg: string; body: string }> 
 }
 
 export default function Profile() {
-  const { doctor } = useAuth()
+  const { doctor, updateDoctor } = useAuth()
   if (!doctor) return null
 
   const note = STATUS_NOTE[doctor.verification_status]
@@ -108,9 +99,7 @@ export default function Profile() {
         </div>
 
         <div className="flex flex-wrap items-start gap-6 px-7 py-7">
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-seal font-display text-2xl font-medium text-paper">
-            {initials(doctor.full_name)}
-          </div>
+          <Avatar src={doctor.avatar} name={doctor.full_name} />
 
           <div className="min-w-[220px] flex-1">
             <h1 className="font-display text-[30px] font-medium leading-tight text-ink">
@@ -187,6 +176,28 @@ export default function Profile() {
           </dl>
         </div>
       </div>
+
+      {doctor.bio && (
+        <p className="mt-6 whitespace-pre-line rounded-2xl border border-rule/80 bg-white/90 px-6 py-5 text-[16px] leading-relaxed text-ink">
+          {doctor.bio}
+        </p>
+      )}
+
+      <ProfileAbout<DoctorPublic>
+        role="doctor"
+        endpoint="/api/doctor/about"
+        name={doctor.full_name}
+        avatar={doctor.avatar}
+        bio={doctor.bio}
+        onSaved={updateDoctor}
+        suggestions={[
+          'General physician with years of experience in outpatient care.',
+          'I consult in English, Kannada and Hindi.',
+          'Special interest in diabetes, hypertension and preventive care.',
+          'Available Monday to Saturday, morning and evening clinics.',
+          'I believe in explaining every prescription clearly to my patients.',
+        ]}
+      />
 
       <div className={`mt-6 border-l-2 ${note.border} ${note.bg} px-5 py-4 text-sm leading-relaxed text-ink`}>
         {note.body}

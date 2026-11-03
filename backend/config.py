@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     smtp_email: str = ""
     smtp_app_password: str = ""
 
+    # Who approves new doctor accounts (gets the review email).
+    admin_email: str = "medbridgeai@gmail.com"
+
     # Used to build the link in password-reset emails.
     frontend_url: str = "http://localhost:5173"
 

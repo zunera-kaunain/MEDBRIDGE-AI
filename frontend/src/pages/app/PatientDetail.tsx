@@ -1,3 +1,7 @@
+import { BACK_CLASS, BackArrow } from '../../components/BackButton'
+import { LoadingBlock } from '../../components/states'
+import { PatientOverviewPanel } from '../../components/PatientOverviewPanel'
+import { VitalsPanel } from '../../components/VitalsPanel'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -43,6 +47,7 @@ export default function PatientDetail() {
     phone: '',
     email: '',
     preferred_language: 'kn' as Language,
+    allergies: '',
   })
   const [editError, setEditError] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
@@ -74,6 +79,7 @@ export default function PatientDetail() {
       phone: patient.phone ?? '',
       email: patient.email ?? '',
       preferred_language: patient.preferred_language,
+      allergies: (patient.allergies ?? []).join(', '),
     })
     setEditError('')
     setEditing(true)
@@ -96,6 +102,10 @@ export default function PatientDetail() {
         phone: editForm.phone || undefined,
         email: editForm.email || undefined,
         preferred_language: editForm.preferred_language,
+        allergies: editForm.allergies
+          .split(',')
+          .map((a) => a.trim())
+          .filter(Boolean),
       }
       const updated = await api<Patient>(`/api/patients/${patient.id}`, {
         method: 'PATCH',
@@ -167,9 +177,7 @@ export default function PatientDetail() {
   if (loading) {
     return (
       <AppLayout>
-        <p className="px-6 py-14 text-center font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
-          Loading
-        </p>
+        <LoadingBlock label="Loading patient" rows={4} />
       </AppLayout>
     )
   }
@@ -177,7 +185,7 @@ export default function PatientDetail() {
   if (error && !patient) {
     return (
       <AppLayout>
-        <ErrorNotice message={error} />
+        <ErrorNotice message={error} onRetry={() => window.location.reload()} />
       </AppLayout>
     )
   }
@@ -188,10 +196,11 @@ export default function PatientDetail() {
     <AppLayout back="none">
       <button
         onClick={() => navigate('/app/patients')}
-        className="font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-      >
-        ← Back to patients
-      </button>
+        className={`${BACK_CLASS}`}
+>
+<BackArrow />
+Back to patients
+</button>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -207,6 +216,15 @@ export default function PatientDetail() {
                 {patient.age} yrs · {patient.gender} · {LANGUAGE_LABELS[patient.preferred_language]}
                 {patient.phone && ` · ${patient.phone}`}
                 {patient.email && ` · ${patient.email}`}
+              </p>
+              <p className="mt-2 text-sm font-semibold">
+                {patient.allergies && patient.allergies.length > 0 ? (
+                  <span className="rounded-full border border-flag bg-flag/10 px-3 py-1 text-flag">
+                    Allergies: {patient.allergies.join(', ')}
+                  </span>
+                ) : (
+                  <span className="text-graphite">No allergies recorded</span>
+                )}
               </p>
             </>
           )}
@@ -278,6 +296,14 @@ export default function PatientDetail() {
               </SelectField>
             </div>
 
+            <Field
+              label="Allergies (comma separated)"
+              placeholder="e.g. Penicillin, Sulfa, Aspirin"
+              hint="Used to warn you when a prescribed medicine may clash. Leave empty if none."
+              value={editForm.allergies}
+              onChange={(e) => updateEditField('allergies', e.target.value)}
+            />
+
             <SelectField
               label="Language for patient card"
               value={editForm.preferred_language}
@@ -307,6 +333,9 @@ export default function PatientDetail() {
           <ErrorNotice message={error} />
         </div>
       )}
+
+      <PatientOverviewPanel patientId={patient.id} />
+      <VitalsPanel patientId={patient.id} />
 
       <div className="mt-8 rounded-2xl border border-rule/80 bg-white/90 shadow-[0_10px_30px_-22px_rgba(22,33,28,0.4)] overflow-hidden">
         <div className="border-b border-rule bg-wash px-7 py-3">

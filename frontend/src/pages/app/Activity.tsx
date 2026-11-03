@@ -1,3 +1,4 @@
+import { LoadingBlock } from '../../components/states'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api } from '../../lib/api'
@@ -130,9 +131,7 @@ export default function Activity() {
       )}
 
       {!rows && !error && (
-        <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
-          Loading
-        </p>
+        <LoadingBlock label="Loading activity" rows={5} />
       )}
     </AppLayout>
   )

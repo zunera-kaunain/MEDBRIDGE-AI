@@ -24,7 +24,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
   return (
     <div className="min-h-screen">
       <PublicNav />
-      <div className="mx-auto max-w-2xl px-6 py-12">
+      <div className="mx-auto max-w-5xl px-6 py-12">
         <BackButton fallback="/" />
         <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
           {doc.label}

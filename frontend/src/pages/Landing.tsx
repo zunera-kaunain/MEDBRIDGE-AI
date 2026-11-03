@@ -1,7 +1,8 @@
+import { DoctorIllustration } from '../components/DoctorIllustration'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 
 import { PublicNav } from '../components/PublicNav'
+import { RoleChooserButton } from '../components/RoleChooser'
 import { PublicFooter } from '../components/PublicFooter'
 
 /* Small line icons, drawn with currentColor to match the ink-on-paper look. */
@@ -65,14 +66,14 @@ export default function Landing() {
       <PublicNav />
 
       {/* Hero */}
-      <div className="mx-auto max-w-6xl px-6 pb-20 pt-14 sm:pt-20">
+      <div className="mx-auto max-w-[1560px] px-6 pb-20 pt-14 sm:pt-20">
         <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-2 lg:gap-16">
           <div className="mb-fade-up">
             <span className="inline-flex items-center gap-2 rounded-full border border-seal/30 bg-white/70 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-seal backdrop-blur">
               <span className="h-1.5 w-1.5 rounded-full bg-seal" />
               Final-year capstone · VTU
             </span>
-            <h1 className="mt-6 font-display text-[36px] font-medium leading-[1.1] text-ink sm:text-[48px]">
+            <h1 className="mt-6 font-display text-[40px] font-bold leading-[1.08] text-ink sm:text-[60px]">
               What the doctor says in English.
               <br />
               What the patient hears in{' '}
@@ -80,30 +81,27 @@ export default function Landing() {
                 their own language.
               </span>
             </h1>
-            <p className="mt-6 max-w-lg text-[17px] leading-relaxed text-graphite">
+            <p className="mt-6 max-w-xl text-[19px] font-medium leading-relaxed text-graphite">
               Indian physicians think and document in English. Patients speak
               Kannada, Hindi, and more. In the gap between the two, warning
               signs and dosing details routinely get lost. MedBridge closes
               that gap.
             </p>
             <div className="mt-9 flex flex-wrap gap-4">
-              <Link
-                to="/register"
-                className="rounded-xl bg-gradient-to-b from-[#14705b] to-seal px-7 py-3.5 font-mono text-[13px] uppercase tracking-[0.1em] text-paper shadow-[0_12px_28px_-12px_rgba(15,92,74,0.8)] transition-all hover:-translate-y-0.5 hover:brightness-110"
-              >
-                Start a Consultation
-              </Link>
-              <Link
-                to="/login"
-                className="rounded-xl border border-rule bg-white/70 px-7 py-3.5 font-mono text-[13px] uppercase tracking-[0.1em] text-ink backdrop-blur transition-all hover:-translate-y-0.5 hover:bg-white"
-              >
-                Sign In
-              </Link>
+              <RoleChooserButton mode="signup" className="rounded-xl bg-gradient-to-b from-[#14705b] to-seal px-7 py-3.5 font-mono text-[13px] uppercase tracking-[0.1em] text-paper shadow-[0_12px_28px_-12px_rgba(15,92,74,0.8)] transition-all hover:-translate-y-0.5 hover:brightness-110">
+Start a Consultation
+</RoleChooserButton>
+              <RoleChooserButton mode="signin" className="rounded-xl border border-rule bg-white/70 px-7 py-3.5 font-mono text-[13px] uppercase tracking-[0.1em] text-ink backdrop-blur transition-all hover:-translate-y-0.5 hover:bg-white">
+Sign In
+</RoleChooserButton>
             </div>
           </div>
 
           {/* Visual proof — the actual transformation, shown not told */}
           <div className="mb-fade-up mb-delay-2 relative">
+            <div className="mb-float mx-auto mb-5 w-44 sm:w-52">
+              <DoctorIllustration className="h-auto w-full drop-shadow-[0_18px_24px_rgba(15,92,74,0.25)]" />
+            </div>
             <div
               aria-hidden="true"
               className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-seal/10 via-transparent to-caution/10 blur-2xl"
@@ -161,7 +159,7 @@ export default function Landing() {
 
       {/* Languages band */}
       <div className="border-y border-rule/70 bg-white/60 py-6 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-3 gap-y-3 px-6">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-center gap-x-3 gap-y-3 px-6">
           <span className="mr-2 font-mono text-[10px] uppercase tracking-[0.18em] text-graphite">
             Patient cards in
           </span>
@@ -179,7 +177,7 @@ export default function Landing() {
 
       {/* The problem */}
       <div className="py-20">
-        <div className="mx-auto max-w-5xl px-6">
+        <div className="mx-auto max-w-[1560px] px-6">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
             The problem
           </p>
@@ -222,7 +220,7 @@ export default function Landing() {
 
       {/* How it works */}
       <div className="border-t border-rule/70 bg-gradient-to-b from-wash/70 to-transparent py-20">
-        <div className="mx-auto max-w-5xl px-6">
+        <div className="mx-auto max-w-[1560px] px-6">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
             How it works
           </p>
@@ -270,7 +268,7 @@ export default function Landing() {
 
       {/* Doctor in the loop */}
       <div className="pb-20">
-        <div className="mx-auto max-w-5xl px-6">
+        <div className="mx-auto max-w-[1560px] px-6">
           <div className="flex flex-col items-start gap-5 rounded-2xl border border-seal/20 bg-gradient-to-br from-seal/10 via-white/70 to-white/60 p-8 backdrop-blur sm:flex-row sm:items-center">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-seal text-paper">
               <ShieldIcon />
@@ -305,12 +303,9 @@ export default function Landing() {
 
       {/* Footer CTA */}
       <div className="py-16 text-center">
-        <Link
-          to="/register"
-          className="inline-block rounded-xl bg-gradient-to-b from-[#14705b] to-seal px-8 py-3.5 font-mono text-[13px] uppercase tracking-[0.1em] text-paper shadow-[0_12px_28px_-12px_rgba(15,92,74,0.8)] transition-all hover:-translate-y-0.5 hover:brightness-110"
-        >
-          Get Started
-        </Link>
+        <RoleChooserButton mode="signup" className="inline-block rounded-xl bg-gradient-to-b from-[#14705b] to-seal px-8 py-3.5 font-mono text-[13px] uppercase tracking-[0.1em] text-paper shadow-[0_12px_28px_-12px_rgba(15,92,74,0.8)] transition-all hover:-translate-y-0.5 hover:brightness-110">
+Get Started
+</RoleChooserButton>
       </div>
 
       <PublicFooter />

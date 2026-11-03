@@ -165,7 +165,7 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
 
       <div className="px-7 py-7">
         <div className="flex gap-3">
-          <div className="flex-1">
+          <div className="flex-1" data-shortcut="record">
             <Button
               onClick={recording ? stopRecording : startRecording}
               variant={recording ? 'quiet' : 'primary'}

@@ -6,9 +6,22 @@ consultation, and the record belongs to that doctor's clinic.
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .common import Gender, Language, new_id, utcnow
+
+
+def _clean_allergies(v):
+    """Trim, drop blanks and repeats, keep it short."""
+    if v is None:
+        return v
+    seen, out = set(), []
+    for item in v:
+        t = str(item).strip()[:60]
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            out.append(t)
+    return out[:20]
 
 
 class PatientCreate(BaseModel):
@@ -19,6 +32,13 @@ class PatientCreate(BaseModel):
     email: str | None = None
     abha_id: str | None = None          # optional, never validated by us
     preferred_language: Language = Language.ENGLISH
+    allergies: list[str] = Field(default_factory=list)
+
+    @field_validator("allergies")
+    @classmethod
+    def check_allergies(cls, v):
+        return _clean_allergies(v)
+
 
 class ReceptionistPatientCreate(BaseModel):
     """What a receptionist submits at intake.
@@ -40,6 +60,12 @@ class ReceptionistPatientCreate(BaseModel):
     preferred_language: Language = Language.ENGLISH
     chief_complaint: str | None = None     # optional — not every intake states one
     doctor_id: str
+    allergies: list[str] = Field(default_factory=list)
+
+    @field_validator("allergies")
+    @classmethod
+    def check_allergies(cls, v):
+        return _clean_allergies(v)
 
 
 class PatientUpdate(BaseModel):
@@ -51,6 +77,13 @@ class PatientUpdate(BaseModel):
     email: str | None = None
     abha_id: str | None = None
     preferred_language: Language | None = None
+    allergies: list[str] | None = None
+
+    @field_validator("allergies")
+    @classmethod
+    def check_allergies(cls, v):
+        return _clean_allergies(v)
+
 
 class Patient(BaseModel):
     id: str = Field(default_factory=new_id)
@@ -63,6 +96,7 @@ class Patient(BaseModel):
     email: str | None = None
     abha_id: str | None = None
     preferred_language: Language = Language.ENGLISH
+    allergies: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utcnow)
 
     # Only set when a receptionist registered this patient. Never the
@@ -92,6 +126,7 @@ class ReceptionistPatientSummary(BaseModel):
     intake_chief_complaint: str | None = None
     latest_session_status: str | None = None   # SessionStatus value, or None
     next_followup_at: datetime | None = None    # soonest unsent reminder
+    registered_at: datetime | None = None       # auto-stamped when the patient was registered
 
 
 class ReceptionistPatientReassign(BaseModel):

@@ -83,6 +83,8 @@ export interface DoctorPublic {
   verification_status: VerificationStatus
   profile_complete: boolean
   created_at: string
+  bio?: string | null
+  avatar?: string | null
 }
 
 export interface DoctorProfileInput {
@@ -110,6 +112,8 @@ export interface ReceptionistPublic {
   email: string
   full_name: string
   created_at: string
+  bio?: string | null
+  avatar?: string | null
 }
 
 export interface ReceptionistTokenResponse {
@@ -135,6 +139,7 @@ export interface ReceptionistPatientCreate {
   preferred_language: Language
   chief_complaint?: string
   doctor_id: string
+  allergies?: string[]
 }
 
 export interface ReceptionistPatientSummary {
@@ -149,6 +154,7 @@ export interface ReceptionistPatientSummary {
   intake_chief_complaint: string | null
   latest_session_status: SessionStatus | null
   next_followup_at: string | null
+  registered_at: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +169,7 @@ export interface PatientCreate {
   email?: string
   abha_id?: string
   preferred_language: Language
+  allergies?: string[]
 }
 
 export interface PatientUpdate {
@@ -173,6 +180,7 @@ export interface PatientUpdate {
   email?: string
   abha_id?: string
   preferred_language?: Language
+  allergies?: string[]
 }
 
 
@@ -187,6 +195,7 @@ export interface Patient {
   email: string | null
   abha_id: string | null
   preferred_language: Language
+  allergies?: string[]
   created_at: string
 }
 
@@ -302,6 +311,18 @@ export interface InteractionWarning {
   drug_b: string
   severity: string // "high" or "moderate"
   description: string
+}
+
+export interface AllergyWarning {
+  allergy: string
+  medication: string
+  message: string
+}
+
+export interface SafetyCheck {
+  allergies_recorded: string[]
+  allergy_warnings: AllergyWarning[]
+  interaction_warnings: InteractionWarning[]
 }
 
 export interface Report {

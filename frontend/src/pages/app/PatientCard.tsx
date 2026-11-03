@@ -1,3 +1,5 @@
+import { LoadingBlock } from '../../components/states'
+import { BACK_CLASS, BackArrow } from '../../components/BackButton'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -196,10 +198,11 @@ export default function PatientCardPage() {
       {patientId && (
         <button
           onClick={() => navigate(`/app/patients/${patientId}`)}
-          className="mb-3 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-        >
-          ← Back to patient
-        </button>
+          className={`${BACK_CLASS} mb-3`}
+>
+<BackArrow />
+Back to patient
+</button>
       )}
 
       <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
@@ -231,9 +234,7 @@ export default function PatientCardPage() {
       )}
 
       {loading || (generating && !card) ? (
-        <p className="mt-8 px-6 py-14 text-center font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
-          {generating ? 'Generating card…' : 'Loading'}
-        </p>
+        <LoadingBlock label={generating ? 'Generating card' : 'Loading card'} rows={3} />
       ) : !card ? (
         <div className="mt-8 border border-dashed border-rule px-8 py-14 text-center">
           <p className="font-display text-lg">No card yet in this language</p>

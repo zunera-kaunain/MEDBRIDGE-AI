@@ -1,3 +1,4 @@
+import { BACK_CLASS, BackArrow } from '../../components/BackButton'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -35,6 +36,7 @@ export default function ReceptionistRegisterPatient() {
   const [email, setEmail] = useState('')
   const [language, setLanguage] = useState<Language>('en')
   const [chiefComplaint, setChiefComplaint] = useState('')
+  const [allergies, setAllergies] = useState('')
   const [doctorId, setDoctorId] = useState('')
   const [doctorQuery, setDoctorQuery] = useState('')
   const [showDoctorList, setShowDoctorList] = useState(false)
@@ -128,6 +130,10 @@ export default function ReceptionistRegisterPatient() {
       preferred_language: language,
       chief_complaint: chiefComplaint || undefined,
       doctor_id: doctorId,
+      allergies: allergies
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean),
     }
 
     setBusy(true)
@@ -154,6 +160,7 @@ export default function ReceptionistRegisterPatient() {
     setEmail('')
     setLanguage('en')
     setChiefComplaint('')
+    setAllergies('')
     setSuggestedId('')
     setDoctorId('')
     setDoctorQuery('')
@@ -170,10 +177,11 @@ export default function ReceptionistRegisterPatient() {
           <div className="w-full max-w-lg">
             <button
               onClick={() => navigate('/receptionist')}
-              className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-            >
-              ← Back
-            </button>
+              className={`${BACK_CLASS} mb-2`}
+>
+<BackArrow />
+Back
+</button>
             <CaseSheet
               eyebrow="Front desk · Patient registered"
               title={`${registered.full_name} (${registered.short_id})`}
@@ -197,10 +205,11 @@ export default function ReceptionistRegisterPatient() {
         <div className="w-full max-w-lg">
           <button
             onClick={() => navigate(-1)}
-            className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-          >
-            ← Back
-          </button>
+            className={`${BACK_CLASS} mb-2`}
+>
+<BackArrow />
+Back
+</button>
           <CaseSheet
             eyebrow="Front desk"
             title="Register a patient"
@@ -281,6 +290,15 @@ export default function ReceptionistRegisterPatient() {
               value={chiefComplaint}
               onChange={(e) => setChiefComplaint(e.target.value)}
               onBlur={handleSuggest}
+            />
+
+            <Field
+              label="Known allergies (optional)"
+              name="allergies"
+              placeholder="e.g. Penicillin, Sulfa"
+              hint="Separate with commas. The doctor sees these and gets warned about clashing medicines."
+              value={allergies}
+              onChange={(e) => setAllergies(e.target.value)}
             />
 
             <div className="relative">

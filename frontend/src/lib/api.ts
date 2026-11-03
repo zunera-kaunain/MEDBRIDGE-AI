@@ -110,11 +110,20 @@ export async function api<T>(
     }
   }
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    // fetch only throws when the request never reached the server.
+    throw new ApiError(
+      0,
+      "Can't reach the server. Check your internet connection, then try again.",
+    )
+  }
 
   if (res.status === 204) return undefined as T
 

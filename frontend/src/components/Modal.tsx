@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /** Simple popup. Closes on the X button, the Esc key, or a click outside. */
 export function Modal({
@@ -55,9 +56,12 @@ export function Modal({
     }
   }, [onClose])
 
-  return (
+  // Rendered into <body> via a portal: a frosted (backdrop-blur) header turns
+  // into the containing block for `fixed` children, which pinned the popup
+  // inside the header instead of centering it on the screen.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/50 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -67,10 +71,10 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-2xl border border-rule/80 bg-white/90 overflow-hidden shadow-[0_24px_60px_-20px_rgba(22,33,28,0.5)]"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-rule bg-white overflow-hidden shadow-[0_24px_60px_-20px_rgba(22,33,28,0.5)]"
       >
         <div className="flex items-center justify-between border-b border-rule bg-wash px-6 py-3">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-graphite">
+          <p className="font-mono text-[13px] font-semibold uppercase tracking-[0.16em] text-ink">
             {title}
           </p>
           <button
@@ -84,6 +88,7 @@ export function Modal({
         </div>
         <div className="overflow-y-auto px-6 py-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

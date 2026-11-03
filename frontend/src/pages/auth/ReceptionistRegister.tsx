@@ -24,8 +24,8 @@ export default function ReceptionistRegister() {
     setBusy(true)
     try {
       await register(email, password, fullName)
-      // No credential onboarding for receptionists — straight to the desk.
-      navigate('/receptionist')
+      // The email must be confirmed before the first sign-in.
+      navigate('/check-email', { state: { email, role: 'receptionist' } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create account')
     } finally {
@@ -47,11 +47,6 @@ export default function ReceptionistRegister() {
             Already have an account?{' '}
             <Link to="/receptionist/login" className="text-seal underline underline-offset-2">
               Sign in
-            </Link>
-            <br />
-            Doctor?{' '}
-            <Link to="/register" className="text-seal underline underline-offset-2">
-              Create your account here
             </Link>
           </>
         }

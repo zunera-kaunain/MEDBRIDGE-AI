@@ -24,9 +24,8 @@ export default function Register() {
     setBusy(true)
     try {
       await register(email, password, fullName)
-      // New accounts always land on credential onboarding — consultations
-      // are gated behind a registration number.
-      navigate('/complete-profile')
+      // The email must be confirmed before the first sign-in.
+      navigate('/check-email', { state: { email, role: 'doctor' } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create account')
     } finally {
@@ -48,11 +47,6 @@ export default function Register() {
             Already registered?{' '}
             <Link to="/login" className="text-seal underline underline-offset-2">
               Sign in
-            </Link>
-            <br />
-            Front desk staff?{' '}
-            <Link to="/receptionist/register" className="text-seal underline underline-offset-2">
-              Create a receptionist account
             </Link>
           </>
         }

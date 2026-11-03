@@ -13,6 +13,7 @@ from pymongo.errors import DuplicateKeyError
 import database as db
 from middleware.auth import get_current_receptionist
 from models.common import AuthProvider
+from models.doctor import AboutUpdate, PendingVerification
 from models.receptionist import (
     Receptionist,
     ReceptionistLogin,
@@ -20,6 +21,7 @@ from models.receptionist import (
     ReceptionistRegister,
     ReceptionistTokenResponse,
 )
+from services.verification import issue_verification
 from utils.rate_limit import check_rate_limit, rate_limit
 from utils.security import create_access_token, hash_password, verify_password
 
@@ -32,11 +34,11 @@ def _to_public(receptionist: Receptionist) -> ReceptionistPublic:
 
 @router.post(
     "/register",
-    response_model=ReceptionistTokenResponse,
+    response_model=PendingVerification,
     status_code=201,
     dependencies=[Depends(rate_limit("register", 10, 3600))],
 )
-async def register(payload: ReceptionistRegister) -> ReceptionistTokenResponse:
+async def register(payload: ReceptionistRegister) -> PendingVerification:
     try:
         hashed = hash_password(payload.password)
     except ValueError as exc:
@@ -47,6 +49,7 @@ async def register(payload: ReceptionistRegister) -> ReceptionistTokenResponse:
         hashed_password=hashed,
         auth_provider=AuthProvider.EMAIL,
         full_name=payload.full_name,
+        email_verified=False,
     )
 
     try:
@@ -57,9 +60,14 @@ async def register(payload: ReceptionistRegister) -> ReceptionistTokenResponse:
             detail="An account with this email already exists",
         )
 
-    return ReceptionistTokenResponse(
-        access_token=create_access_token(receptionist.id, role="receptionist"),
-        receptionist=_to_public(receptionist),
+    await issue_verification(
+        db.receptionists(),
+        {"id": receptionist.id, "email": receptionist.email, "full_name": receptionist.full_name},
+        "receptionist",
+    )
+    return PendingVerification(
+        message="Account created. Check your email to confirm your address.",
+        email=receptionist.email,
     )
 
 
@@ -92,10 +100,29 @@ async def login(payload: ReceptionistLogin) -> ReceptionistTokenResponse:
     if not verify_password(payload.password, receptionist.hashed_password):
         raise invalid
 
+    if not receptionist.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email first. We sent a confirmation link to your inbox.",
+        )
+
     return ReceptionistTokenResponse(
         access_token=create_access_token(receptionist.id, role="receptionist"),
         receptionist=_to_public(receptionist),
     )
+
+
+@router.patch("/about", response_model=ReceptionistPublic)
+async def update_about(
+    payload: AboutUpdate,
+    current: Receptionist = Depends(get_current_receptionist),
+) -> ReceptionistPublic:
+    """Edit the receptionist's bio and profile picture."""
+    updates = {k: (v or None) for k, v in payload.model_dump().items() if k in payload.model_fields_set}
+    if updates:
+        await db.receptionists().update_one({"id": current.id}, {"$set": updates})
+    doc = await db.receptionists().find_one({"id": current.id})
+    return _to_public(Receptionist(**doc))
 
 
 @router.get("/me", response_model=ReceptionistPublic)

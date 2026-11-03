@@ -1,9 +1,11 @@
+import { BACK_CLASS, BackArrow } from '../../components/BackButton'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { api } from '../../lib/api'
 import { PublicNav } from '../../components/PublicNav'
 import { Chip, ErrorNotice, Field } from '../../components/ui'
+import { EmptyState, LoadingBlock } from '../../components/states'
 import type { DoctorForRouting, ReceptionistPatientSummary, SessionStatus } from '../../types'
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
@@ -22,11 +24,21 @@ const STATUS_TONE: Record<SessionStatus, 'seal' | 'caution' | 'flag' | 'graphite
   failed: 'flag',
 }
 
+/** Server timestamps are UTC but may arrive without a 'Z' — add it so the
+ *  browser converts to the viewer's local time instead of guessing. */
+function parseServerDate(s: string | null): Date | null {
+  if (!s) return null
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(s)
+  const d = new Date(hasZone ? s : s + 'Z')
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
 export default function ReceptionistPatients() {
   const navigate = useNavigate()
   const [patients, setPatients] = useState<ReceptionistPatientSummary[]>([])
   const [doctors, setDoctors] = useState<DoctorForRouting[]>([])
   const [q, setQ] = useState('')
+  const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [reassignError, setReassignError] = useState('')
   const [reassigningId, setReassigningId] = useState<string | null>(null)
@@ -37,10 +49,19 @@ export default function ReceptionistPatients() {
         ? `/api/receptionist/patients?q=${encodeURIComponent(search)}`
         : '/api/receptionist/patients'
       const rows = await api<ReceptionistPatientSummary[]>(path, { role: 'receptionist' })
-      setPatients(rows)
+      // Newest registration first (date + time).
+      setPatients(
+        [...rows].sort(
+          (a, b) =>
+            (parseServerDate(b.registered_at)?.getTime() ?? 0) -
+            (parseServerDate(a.registered_at)?.getTime() ?? 0),
+        ),
+      )
       setLoadError('')
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not load patients')
+    } finally {
+      setLoaded(true)
     }
   }
 
@@ -78,13 +99,14 @@ export default function ReceptionistPatients() {
   return (
     <div className="min-h-screen">
       <PublicNav />
-      <div className="mx-auto max-w-4xl px-6 py-12">
+      <div className="mx-auto max-w-7xl px-6 py-12">
         <button
           onClick={() => navigate(-1)}
-          className="font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-        >
-          ← Back
-        </button>
+          className={`${BACK_CLASS}`}
+>
+<BackArrow />
+Back
+</button>
         <div className="mt-3 flex items-center justify-between">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-seal">
@@ -120,7 +142,7 @@ export default function ReceptionistPatients() {
 
         {loadError && (
           <div className="mt-4">
-            <ErrorNotice message={loadError} />
+            <ErrorNotice message={loadError} onRetry={() => loadPatients(q)} />
           </div>
         )}
         {reassignError && (
@@ -130,8 +152,26 @@ export default function ReceptionistPatients() {
         )}
 
         <div className="mt-6 divide-y divide-rule rounded-2xl border border-rule/80 bg-white/90 shadow-[0_10px_30px_-22px_rgba(22,33,28,0.4)] overflow-hidden">
-          {patients.length === 0 && !loadError && (
-            <p className="px-5 py-6 text-sm text-graphite">No patients yet.</p>
+          {!loaded && (
+            <div className="px-5 py-4">
+              <LoadingBlock label="Loading patients" rows={5} />
+            </div>
+          )}
+          {loaded && patients.length === 0 && !loadError && (
+            <EmptyState
+              title={q ? 'No patients match that search' : 'No patients registered yet'}
+              body={q ? 'Try a different name, phone number or short ID.' : 'Register the first patient to see them here.'}
+              action={
+                !q && (
+                  <Link
+                    to="/receptionist/patients/new"
+                    className="rounded-xl bg-seal px-5 py-2.5 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-paper"
+                  >
+                    Register a patient
+                  </Link>
+                )
+              }
+            />
           )}
           {patients.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
@@ -144,6 +184,23 @@ export default function ReceptionistPatients() {
                   {p.age} yrs
                   {p.intake_chief_complaint ? ` · ${p.intake_chief_complaint}` : ''}
                 </p>
+              </div>
+
+              <div className="min-w-[150px]">
+                {(() => {
+                  const d = parseServerDate(p.registered_at)
+                  if (!d) return <p className="text-sm text-graphite">—</p>
+                  return (
+                    <>
+                      <p className="text-sm font-semibold text-ink">
+                        {d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </p>
+                      <p className="font-mono text-xs text-graphite">
+                        {d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                      </p>
+                    </>
+                  )
+                })()}
               </div>
 
               <div className="min-w-[200px]">

@@ -5,7 +5,7 @@ and the audit log. Run from the backend folder with:  python -m pytest
 import asyncio
 import re
 
-from tests.conftest import PASSWORD, make_doctor, make_patient
+from tests.conftest import PASSWORD, make_doctor, make_patient, make_receptionist
 
 
 # ---------------------------------------------------------------- sign-in
@@ -40,12 +40,7 @@ async def test_protected_routes_need_a_valid_token(client):
 
 
 async def test_receptionist_token_cannot_use_doctor_routes(client):
-    r = await client.post(
-        "/auth/receptionist/register",
-        json={"full_name": "Front Desk", "email": "fd@example.com", "password": PASSWORD},
-    )
-    assert r.status_code == 201, r.text
-    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    headers = await make_receptionist(client)
     assert (await client.get("/api/patients", headers=headers)).status_code in (401, 403)
 
 
@@ -191,11 +186,7 @@ async def test_deleting_a_receptionist_keeps_the_doctors_patients(client):
 
     doc_headers, _ = await make_doctor(client)
     await make_patient(client, doc_headers)
-    r = await client.post(
-        "/auth/receptionist/register",
-        json={"full_name": "Front Desk", "email": "fd@example.com", "password": PASSWORD},
-    )
-    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    headers = await make_receptionist(client)
 
     gone = await client.request(
         "DELETE", "/auth/receptionist/me", json={"password": PASSWORD}, headers=headers

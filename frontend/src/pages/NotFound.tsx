@@ -8,7 +8,7 @@ export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col">
       <PublicNav />
-      <div className="mx-auto w-full max-w-5xl px-6 pt-8">
+      <div className="mx-auto w-full max-w-[1560px] px-6 pt-8">
         <BackButton fallback="/" />
       </div>
       <div className="flex flex-1 items-center justify-center px-6 py-16">

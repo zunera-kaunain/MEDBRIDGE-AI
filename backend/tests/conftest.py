@@ -24,6 +24,18 @@ def fake_db(monkeypatch):
     rate_limit._hits.clear()
 
 
+@pytest.fixture(autouse=True)
+def no_real_email(monkeypatch):
+    """Verification and admin-review emails are captured, never sent."""
+    from services import admin_review
+    from services import verification
+
+    box: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(verification, "send_email", lambda to, s, b: box.append((to, s, b)))
+    monkeypatch.setattr(admin_review, "send_email", lambda to, s, b: box.append((to, s, b)))
+    return box
+
+
 @pytest.fixture
 def sent_emails(monkeypatch):
     """Collects (to, subject, body) instead of sending real email."""
@@ -65,12 +77,32 @@ async def make_doctor(client, email="doc@example.com", complete_profile=True):
         json={"email": email, "password": PASSWORD, "full_name": "Dr Test"},
     )
     assert r.status_code == 201, r.text
-    body = r.json()
+    # New accounts must confirm their email; tests mark it done directly.
+    await database.doctors().update_one({"email": email}, {"$set": {"email_verified": True}})
+    login = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.status_code == 200, login.text
+    body = login.json()
     headers = {"Authorization": f"Bearer {body['access_token']}"}
     if complete_profile:
         p = await client.post("/api/doctor/profile", json=PROFILE, headers=headers)
         assert p.status_code == 200, p.text
+    rate_limit._hits.clear()  # setup logins must not count toward a test's limits
     return headers, body["doctor"]
+
+
+async def make_receptionist(client, email="fd@example.com"):
+    """Registers a receptionist, marks the email confirmed, returns auth headers."""
+    r = await client.post(
+        "/auth/receptionist/register",
+        json={"full_name": "Front Desk", "email": email, "password": PASSWORD},
+    )
+    assert r.status_code == 201, r.text
+    await database.receptionists().update_one({"email": email}, {"$set": {"email_verified": True}})
+    login = await client.post(
+        "/auth/receptionist/login", json={"email": email, "password": PASSWORD}
+    )
+    assert login.status_code == 200, login.text
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
 async def make_patient(client, headers, name="Asha Patient"):

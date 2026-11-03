@@ -15,8 +15,10 @@ from models.doctor import (
     DoctorLogin,
     DoctorPublic,
     DoctorRegister,
+    PendingVerification,
     TokenResponse,
 )
+from services.verification import issue_verification
 from utils.rate_limit import check_rate_limit, rate_limit
 from utils.security import create_access_token, hash_password, verify_password
 
@@ -29,11 +31,11 @@ def _to_public(doctor: Doctor) -> DoctorPublic:
 
 @router.post(
     "/register",
-    response_model=TokenResponse,
+    response_model=PendingVerification,
     status_code=201,
     dependencies=[Depends(rate_limit("register", 10, 3600))],
 )
-async def register(payload: DoctorRegister) -> TokenResponse:
+async def register(payload: DoctorRegister) -> PendingVerification:
     try:
         hashed = hash_password(payload.password)
     except ValueError as exc:
@@ -44,6 +46,7 @@ async def register(payload: DoctorRegister) -> TokenResponse:
         hashed_password=hashed,
         auth_provider=AuthProvider.EMAIL,
         full_name=payload.full_name,
+        email_verified=False,
     )
 
     try:
@@ -56,9 +59,14 @@ async def register(payload: DoctorRegister) -> TokenResponse:
             detail="An account with this email already exists",
         )
 
-    return TokenResponse(
-        access_token=create_access_token(doctor.id),
-        doctor=_to_public(doctor),
+    await issue_verification(
+        db.doctors(),
+        {"id": doctor.id, "email": doctor.email, "full_name": doctor.full_name},
+        "doctor",
+    )
+    return PendingVerification(
+        message="Account created. Check your email to confirm your address.",
+        email=doctor.email,
     )
 
 
@@ -92,6 +100,13 @@ async def login(payload: DoctorLogin) -> TokenResponse:
 
     if not verify_password(payload.password, doctor.hashed_password):
         raise invalid
+
+    # Checked after the password so the message only reaches the account's owner.
+    if not doctor.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email first. We sent a confirmation link to your inbox.",
+        )
 
     return TokenResponse(
         access_token=create_access_token(doctor.id),

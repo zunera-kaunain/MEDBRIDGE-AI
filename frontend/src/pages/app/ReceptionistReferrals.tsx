@@ -1,3 +1,4 @@
+import { BACK_CLASS, BackArrow } from '../../components/BackButton'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -27,13 +28,14 @@ export default function ReceptionistReferrals() {
   return (
     <div className="min-h-screen">
       <PublicNav />
-      <div className="mx-auto max-w-3xl px-6 py-12">
+      <div className="mx-auto max-w-6xl px-6 py-12">
         <button
           onClick={() => navigate(-1)}
-          className="font-mono text-[11px] uppercase tracking-[0.14em] text-graphite hover:text-ink"
-        >
-          ← Back
-        </button>
+          className={`${BACK_CLASS}`}
+>
+<BackArrow />
+Back
+</button>
         <div className="mt-3">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-seal">
             Front desk

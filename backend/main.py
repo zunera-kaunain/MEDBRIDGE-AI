@@ -28,11 +28,13 @@ from routers import (
     google_auth,
     patient_chat,
     password_reset,
+    email_verification,
     patients,
     receptionist,
     receptionist_auth,
     reports,
     sessions,
+    vitals,
     ws,
 )
 from services import audit as audit_service
@@ -107,10 +109,12 @@ app.include_router(audit.router)
 app.include_router(account.router)
 app.include_router(receptionist_auth.router)
 app.include_router(password_reset.router)
+app.include_router(email_verification.router)
 app.include_router(google_auth.router)
 app.include_router(receptionist.router)
 app.include_router(doctors.router)
 app.include_router(patients.router)
+app.include_router(vitals.router)
 app.include_router(sessions.router)
 app.include_router(reports.router)
 app.include_router(ws.router)
@@ -119,8 +123,21 @@ app.include_router(patient_chat.router)
 
 
 @app.get("/health", tags=["system"])
+@app.get("/api/health", tags=["system"])
 async def health():
-    return {"status": "ok", "mock_mode": settings.use_mock}
+    """Liveness plus a database ping. Never raises, so monitors get a body."""
+    from database import get_db
+
+    try:
+        await get_db().command("ping")
+        database = "ok"
+    except Exception:
+        database = "down"
+    return {
+        "status": "ok" if database == "ok" else "degraded",
+        "database": database,
+        "mock_mode": settings.use_mock,
+    }
 
 
 # --- Serve the built React app (one machine, one URL) -----------------------
