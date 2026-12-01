@@ -1,0 +1,112 @@
+{
+  "1_en_hint_transcribe (current)": {
+    "mean_wer": 0.894,
+    "mean_cer": 0.628,
+    "extraction": {
+      "symptoms": {
+        "precision": 0.1,
+        "recall": 0.077,
+        "f1": 0.087
+      },
+      "diagnosis": {
+        "precision": 0.714,
+        "recall": 0.833,
+        "f1": 0.769
+      },
+      "medications": {
+        "precision": 0.333,
+        "recall": 0.333,
+        "f1": 0.333
+      }
+    },
+    "asr_seconds_total": 91.9
+  },
+  "2_en_hint_plus_prompt": {
+    "mean_wer": 0.885,
+    "mean_cer": 0.628,
+    "extraction": {
+      "symptoms": {
+        "precision": 0.667,
+        "recall": 0.308,
+        "f1": 0.421
+      },
+      "diagnosis": {
+        "precision": 0.8,
+        "recall": 0.667,
+        "f1": 0.727
+      },
+      "medications": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.667
+      }
+    },
+    "asr_seconds_total": 111.7
+  },
+  "3_auto_detect_translate": {
+    "mean_wer": 0.859,
+    "mean_cer": 0.583,
+    "extraction": {
+      "symptoms": {
+        "precision": 0.333,
+        "recall": 0.308,
+        "f1": 0.32
+      },
+      "diagnosis": {
+        "precision": 0.8,
+        "recall": 0.667,
+        "f1": 0.727
+      },
+      "medications": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "asr_seconds_total": 79.2
+  },
+  "4_native_hint_translate": {
+    "mean_wer": 0.945,
+    "mean_cer": 0.647,
+    "extraction": {
+      "symptoms": {
+        "precision": 0.429,
+        "recall": 0.231,
+        "f1": 0.3
+      },
+      "diagnosis": {
+        "precision": 0.6,
+        "recall": 0.5,
+        "f1": 0.545
+      },
+      "medications": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "asr_seconds_total": 91.8
+  },
+  "5_auto_detect_transcribe": {
+    "mean_wer": null,
+    "mean_cer": null,
+    "extraction": {
+      "symptoms": {
+        "precision": 0.1,
+        "recall": 0.077,
+        "f1": 0.087
+      },
+      "diagnosis": {
+        "precision": 0.5,
+        "recall": 0.167,
+        "f1": 0.25
+      },
+      "medications": {
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5
+      }
+    },
+    "asr_seconds_total": 113.1
+  }
+}

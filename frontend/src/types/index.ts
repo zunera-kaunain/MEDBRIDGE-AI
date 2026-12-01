@@ -342,6 +342,14 @@ export interface Report {
   generated_at: string
   confirmed: boolean
   confirmed_at: string | null
+  delivery?: DeliveryStatus | null
+}
+
+export interface DeliveryStatus {
+  status: "sent" | "failed" | "skipped"
+  to: string | null
+  at: string | null
+  error: string | null
 }
 
 export interface ReportUpdate {

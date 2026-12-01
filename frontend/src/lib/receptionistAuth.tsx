@@ -37,7 +37,7 @@ interface ReceptionistAuthState {
   receptionist: ReceptionistPublic | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
-  register: (email: string, password: string, fullName: string) => Promise<void>
+  register: (email: string, password: string, fullName: string, inviteCode?: string) => Promise<void>
   signInWithGoogle: (credential: string) => Promise<void>
   signOut: () => void
   updateReceptionist: (r: ReceptionistPublic) => void
@@ -74,11 +74,11 @@ export function ReceptionistAuthProvider({ children }: { children: ReactNode }) 
   }, [])
 
   const register = useCallback(
-    async (email: string, password: string, fullName: string) => {
+    async (email: string, password: string, fullName: string, inviteCode = '') => {
       // Must confirm email before signing in, so no token is issued here.
       await api('/auth/receptionist/register', {
         method: 'POST',
-        body: { email, password, full_name: fullName },
+        body: { email, password, full_name: fullName, invite_code: inviteCode },
         auth: false,
       })
     },

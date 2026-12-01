@@ -63,7 +63,7 @@ const cardShadow =
 export default function Landing() {
   return (
     <div className="min-h-screen">
-      <PublicNav />
+      <PublicNav marketing />
 
       {/* Hero */}
       <div className="mx-auto max-w-[1560px] px-6 pb-20 pt-14 sm:pt-20">
@@ -142,7 +142,7 @@ Sign In
                   </p>
                   <div className="rounded-lg border-l-2 border-flag bg-[#f6e9e3] px-3 py-2">
                     <p className="text-[13px] leading-relaxed text-ink">
-                      103°F ಗಿಂತ ಹೆಚ್ಚಿನ ಜ್ವರ ಅಥವಾ ಉಸಿರಾಟದ ತೊಂದರೆ ಇದ್ದರೆ ತಕ್ಷಣ
+                      102°F ಗಿಂತ ಹೆಚ್ಚಿನ ಜ್ವರ ಅಥವಾ ಉಸಿರಾಟದ ತೊಂದರೆ ಇದ್ದರೆ ತಕ್ಷಣ
                       ಬನ್ನಿ.
                     </p>
                   </div>

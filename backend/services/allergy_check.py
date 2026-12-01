@@ -7,6 +7,8 @@ safe — the screen tells the doctor how many allergies were checked, and the
 doctor stays responsible for the decision.
 """
 
+import re
+
 from pydantic import BaseModel
 
 from models.report import InteractionWarning
@@ -61,6 +63,15 @@ _ALIASES = {
 }
 
 
+def _has(term: str, text: str) -> bool:
+    """Whole-word match, so an allergy to "pan" never hits "pantoprazole"."""
+    return re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", text) is not None
+
+
+# Allergy classes that are known to sometimes cross-react.
+_CROSS: dict[str, tuple[str, ...]] = {"penicillin": ("cephalosporin",)}
+
+
 def _norm(s: str) -> str:
     s = s.strip().lower()
     return _ALIASES.get(s, s)
@@ -81,16 +92,24 @@ def check_allergies(allergies: list[str], medication_names: list[str]) -> list[A
             if not m:
                 continue
             message = None
-            if allergy in m:
+            if _has(allergy, m):
                 message = f"Patient has a recorded allergy to {raw_allergy.strip()}."
             else:
                 for c in classes:
-                    if any(member in m for member in _CLASSES[c]):
+                    if any(_has(member, m) for member in _CLASSES[c]):
                         message = (
                             f"Patient has a recorded allergy to {raw_allergy.strip()}; "
                             f"{med.strip()} is in the same drug class ({c})."
                         )
                         break
+            if not message:
+                for c in classes:
+                    for other in _CROSS.get(c, ()):
+                        if any(_has(member, m) for member in _CLASSES[other]):
+                            message = (
+                                f"Patient has a recorded allergy to {raw_allergy.strip()}; "
+                                f"{med.strip()} ({other}) can cross-react - check before prescribing."
+                            )
             if message and (raw_allergy.lower(), m) not in seen:
                 seen.add((raw_allergy.lower(), m))
                 out.append(AllergyWarning(allergy=raw_allergy.strip(), medication=med.strip(), message=message))

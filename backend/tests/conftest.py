@@ -1,3 +1,6 @@
+import os
+os.environ.setdefault("JWT_SECRET", "test-secret-for-pytest-only-0123456789abcdef")
+
 """Shared test setup.
 
 Tests never touch the real MongoDB Atlas database: every test gets a fresh
@@ -22,6 +25,15 @@ def fake_db(monkeypatch):
     rate_limit._hits.clear()
     yield
     rate_limit._hits.clear()
+
+
+@pytest.fixture(autouse=True)
+def default_settings(monkeypatch):
+    """Tests use the app defaults, not whatever is in the real .env."""
+    from config import settings
+
+    monkeypatch.setattr(settings, "receptionist_invite_code", "")
+    monkeypatch.setattr(settings, "require_doctor_approval", True)
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +82,7 @@ PROFILE = {
 }
 
 
-async def make_doctor(client, email="doc@example.com", complete_profile=True):
+async def make_doctor(client, email="doc@example.com", complete_profile=True, approved=True):
     """Registers a doctor and returns (auth headers, doctor dict)."""
     r = await client.post(
         "/auth/register",
@@ -86,6 +98,9 @@ async def make_doctor(client, email="doc@example.com", complete_profile=True):
     if complete_profile:
         p = await client.post("/api/doctor/profile", json=PROFILE, headers=headers)
         assert p.status_code == 200, p.text
+    if approved:
+        # The admin has approved this doctor (clinical routes need that).
+        await database.doctors().update_one({"email": email}, {"$set": {"verification_status": "verified"}})
     rate_limit._hits.clear()  # setup logins must not count toward a test's limits
     return headers, body["doctor"]
 

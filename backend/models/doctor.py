@@ -85,6 +85,7 @@ class Doctor(BaseModel):
     # Accounts created before email verification existed have no stored
     # value, so they default to verified. New email sign-ups set False.
     email_verified: bool = True
+    token_version: int = 0              # bump to invalidate every issued token
 
     verification_status: VerificationStatus = VerificationStatus.PENDING
     profile_complete: bool = False

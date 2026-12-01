@@ -23,6 +23,24 @@ def parse_followup_days(text: str) -> int | None:
         return None
     normalized = text.strip().lower()
 
+    # "twice a day", "daily", "3 times per day" describe how often to take
+    # something, not when to come back. Never turn those into a date.
+    if re.search(
+        r"\b(once|twice|thrice|\d+\s*times?|every\s+day|daily|each\s+day)\b"
+        r"|\b(once|twice|thrice|times?)\s+(a|per|each)\s+day",
+        normalized,
+    ):
+        return None
+
+    # A range like "3-4 days" or "1 to 2 weeks": remind at the earlier end,
+    # so the patient is never reminded after the visit is due.
+    match = re.search(
+        r"(\d+)\s*(?:-|\u2013|to)\s*\d+\s*(day|week|month)", normalized
+    )
+    if match:
+        unit = {"day": 1, "week": 7, "month": 30}[match.group(2)]
+        return int(match.group(1)) * unit
+
     match = re.search(r"(\d+)\s*day", normalized)
     if match:
         return int(match.group(1))

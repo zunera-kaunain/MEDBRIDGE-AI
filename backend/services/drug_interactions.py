@@ -13,6 +13,7 @@ matching. Worth mentioning if asked: "the interaction table matches exact
 generic names; a brand name or misspelling won't be caught."
 """
 
+import re
 from itertools import combinations
 
 from models.report import InteractionWarning
@@ -93,6 +94,21 @@ _INTERACTIONS: dict[frozenset[str], tuple[str, str]] = {
 }
 
 
+_KNOWN_DRUGS = sorted({d for pair in _INTERACTIONS for d in pair}, key=len, reverse=True)
+
+
+def _canonical(name: str) -> str:
+    """"Tab Warfarin 5mg" -> "warfarin": find a known drug name inside what
+    the doctor said or wrote. Unknown names are returned unchanged."""
+    n = name.strip().lower()
+    if n in _KNOWN_DRUGS:
+        return n
+    for drug in _KNOWN_DRUGS:
+        if re.search(rf"(?<![a-z]){re.escape(drug)}(?![a-z])", n):
+            return drug
+    return n
+
+
 def check_interactions(medication_names: list[str]) -> list[InteractionWarning]:
     """Check every pair of medication names against the curated table.
 
@@ -100,7 +116,7 @@ def check_interactions(medication_names: list[str]) -> list[InteractionWarning]:
     the pairs that actually matched — callers should treat every other
     pair as "not checked", never as "confirmed safe".
     """
-    normalized = [(raw, raw.strip().lower()) for raw in medication_names]
+    normalized = [(raw, _canonical(raw)) for raw in medication_names]
     warnings: list[InteractionWarning] = []
 
     for (raw_a, norm_a), (raw_b, norm_b) in combinations(normalized, 2):

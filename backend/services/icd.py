@@ -12,6 +12,7 @@ Lookup order:
      the same as a checked database lookup.
 """
 
+import asyncio
 import json
 
 import httpx
@@ -42,8 +43,9 @@ _LOOKUP: dict[str, tuple[str, str]] = {
     "type 2 diabetes mellitus": ("E11.9", "Type 2 diabetes mellitus without complications"),
     "type 2 diabetes mellitus, suboptimal control": ("E11.9", "Type 2 diabetes mellitus without complications"),
     "type 2 diabetes": ("E11.9", "Type 2 diabetes mellitus without complications"),
-    "diabetes mellitus": ("E11.9", "Type 2 diabetes mellitus without complications"),
-    "diabetes": ("E11.9", "Type 2 diabetes mellitus without complications"),
+    # No type stated, so do not assume type 2: use the "unspecified" code.
+    "diabetes mellitus": ("E14.9", "Unspecified diabetes mellitus without complications"),
+    "diabetes": ("E14.9", "Unspecified diabetes mellitus without complications"),
     "gastritis": ("K29.70", "Gastritis, unspecified, without bleeding"),
     "acute pharyngitis": ("J02.9", "Acute pharyngitis, unspecified"),
     "acute pharyngitis, likely bacterial": ("J02.9", "Acute pharyngitis, unspecified"),
@@ -84,7 +86,8 @@ async def _lookup_via_nlm(diagnosis_text: str) -> tuple[str, str] | None:
 
 async def _suggest_via_llm(diagnosis_text: str) -> tuple[str, str]:
     client = _get_client()
-    response = client.messages.create(
+    response = await asyncio.to_thread(
+        client.messages.create,
         model=settings.nlp_model,
         max_tokens=200,
         system=(
@@ -114,11 +117,20 @@ async def code_diagnosis(diagnosis_text: str) -> IcdCode:
 
     nlm_hit = await _lookup_via_nlm(diagnosis_text)
     if nlm_hit:
+        # The code exists in the official database, but it is only the top text
+        # match for the wording, not a check that it fits this patient - so it is
+        # flagged for the doctor to confirm rather than called verified.
         code, display = nlm_hit
-        return IcdCode(diagnosis_text=diagnosis_text, code=code, display=display, verified=True)
+        return IcdCode(
+            diagnosis_text=diagnosis_text, code=code, display=display,
+            verified=False, source="nlm",
+        )
 
     code, display = await _suggest_via_llm(diagnosis_text)
-    return IcdCode(diagnosis_text=diagnosis_text, code=code, display=display, verified=False)
+    return IcdCode(
+        diagnosis_text=diagnosis_text, code=code, display=display,
+        verified=False, source="ai",
+    )
 
 
 async def code_report_diagnoses(diagnosis_texts: list[str]) -> list[IcdCode]:

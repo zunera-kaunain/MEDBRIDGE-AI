@@ -7,7 +7,7 @@ specific patient. Everything else (transcript, report) attaches to this id.
 from fastapi import APIRouter, Depends
 from fastapi import HTTPException
 import database as db
-from middleware.auth import get_current_doctor
+from middleware.auth import get_approved_doctor
 from models.doctor import Doctor
 from models.common import utcnow
 from models.session import ConsentConfirm, Session, SessionCreate
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 @router.post("", response_model=Session, status_code=201)
 async def create_session(
     payload: SessionCreate,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Session:
     session = Session(doctor_id=current.id, **payload.model_dump())
     await db.sessions().insert_one(session.model_dump())
@@ -27,7 +27,7 @@ async def create_session(
 @router.get("/{session_id}", response_model=Session)
 async def get_session(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Session:
     doc = await db.sessions().find_one({"id": session_id, "doctor_id": current.id})
     if doc is None:
@@ -38,7 +38,7 @@ async def get_session(
 async def confirm_consent(
     session_id: str,
     payload: ConsentConfirm,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Session:
     """Record patient consent for this session. The timestamp is always
     stamped server-side — never trust a client-supplied time here.
@@ -62,7 +62,7 @@ async def confirm_consent(
 @router.delete("/{session_id}", status_code=204)
 async def delete_session(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> None:
     """Permanently delete a session, along with its report and patient
     card if any exist. Used to discard an in-progress or unwanted
@@ -74,3 +74,5 @@ async def delete_session(
 
     await db.reports().delete_one({"session_id": session_id})
     await db.patient_cards().delete_many({"session_id": session_id})
+    await db.referral_summaries().delete_many({"session_id": session_id})
+    await db.reminders().delete_many({"session_id": session_id})

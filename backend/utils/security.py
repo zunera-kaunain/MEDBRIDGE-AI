@@ -8,7 +8,7 @@ need here.
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from jose import JWTError, jwt
+import jwt
 
 from config import settings
 
@@ -31,7 +31,7 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(subject_id: str, role: str = "doctor") -> str:
+def create_access_token(subject_id: str, role: str = "doctor", token_version: int = 0) -> str:
     """Issue a JWT whose subject is the account's id, tagged with its role.
 
     Every downstream route derives the account id (and now the role) from
@@ -46,6 +46,7 @@ def create_access_token(subject_id: str, role: str = "doctor") -> str:
     payload = {
         "sub": subject_id,
         "role": role,
+        "tv": token_version,  # bumped on password change / reset / sign-out-everywhere
         "iat": now,
         "exp": now + timedelta(hours=settings.jwt_expire_hours),
     }
@@ -79,10 +80,20 @@ def decode_access_token_role(token: str) -> str | None:
     return payload.get("role", "doctor")
 
 
+def token_is_current(token: str, account_doc: dict) -> bool:
+    """False once the account has been signed out everywhere or its password
+    changed since this token was issued. Tokens from before this existed carry
+    no version and count as version 0."""
+    payload = _decode_payload(token)
+    if payload is None:
+        return False
+    return payload.get("tv", 0) == account_doc.get("token_version", 0)
+
+
 def _decode_payload(token: str) -> dict | None:
     try:
         return jwt.decode(
             token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
         )
-    except JWTError:
+    except jwt.PyJWTError:
         return None

@@ -28,6 +28,15 @@ from reportlab.platypus import (
 from models.doctor import Doctor
 from models.patient import Patient
 from models.report import PatientCard, ReferralSummary, Report
+from html import escape as _escape
+from reportlab.platypus import Paragraph as _RLParagraph
+
+
+def Paragraph(text, style, *args, **kwargs):
+    """reportlab reads < and & as markup, so clinical text such as "BP <90" or
+    "pain & swelling" crashed the PDF (and the auto-send then failed silently).
+    Every paragraph in this module is plain text, so escape it all."""
+    return _RLParagraph(_escape(str(text), quote=False), style, *args, **kwargs)
 
 _INK = colors.HexColor("#16211c")
 _GRAPHITE = colors.HexColor("#6b7268")
@@ -370,8 +379,9 @@ def _card_html(card: PatientCard, patient_name: str) -> str:
         if font_uri else ""
     )
 
-    meds = "".join(f"<li>{line}</li>" for line in card.medication_instructions)
-    warnings = "".join(f"<li>{sign}</li>" for sign in card.warning_signs)
+    e = lambda s: _escape(str(s), quote=True)  # patient name + AI text are untrusted
+    meds = "".join(f"<li>{e(line)}</li>" for line in card.medication_instructions)
+    warnings = "".join(f"<li>{e(sign)}</li>" for sign in card.warning_signs)
 
     return f"""
     <html>
@@ -401,18 +411,18 @@ def _card_html(card: PatientCard, patient_name: str) -> str:
     </style>
     </head>
     <body>
-        <h1>Visit summary for {patient_name}</h1>
+        <h1>Visit summary for {e(patient_name)}</h1>
         <div class="rule"></div>
-        <p>{card.greeting}</p>
+        <p>{e(card.greeting)}</p>
 
         <h2>Your Condition</h2>
-        <p>{card.condition_explanation}</p>
+        <p>{e(card.condition_explanation)}</p>
 
         <h2>Your Medicines</h2>
         <ul>{meds}</ul>
 
         <h2>Follow-up</h2>
-        <p>{card.followup_instructions}</p>
+        <p>{e(card.followup_instructions)}</p>
 
         <div class="warning-box">
             <h2>Return immediately if</h2>

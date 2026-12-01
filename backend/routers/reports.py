@@ -14,17 +14,20 @@ from services import email as email_service
 from fastapi.responses import Response
 from datetime import datetime, timezone
 
+import asyncio
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel
 
 import database as db
-from middleware.auth import get_current_doctor
+from middleware.auth import get_approved_doctor
 from models.common import Language
 from models.doctor import Doctor
 from models.patient import Patient
 from models.report import PatientCard, Report
 from models.session import Session
 from models.report import PatientCard, ReferralCreate, ReferralSummary, Report, ReportUpdate
+from config import settings
 from services import auto_send
 from services import card as card_service
 from services import nlp
@@ -43,6 +46,24 @@ class EmailCardRequest(BaseModel):
 
 class EmailReferralRequest(BaseModel):
     to_email: str
+
+
+class ConfirmRequest(BaseModel):
+    # The doctor has seen the allergy / interaction warnings and still wants
+    # to confirm. Without this, a report with warnings is not confirmed.
+    acknowledge_warnings: bool = False
+
+
+async def _send_email_or_502(**kwargs) -> None:
+    """Send mail without freezing the server, and turn a mail failure into a
+    clear error instead of a 500."""
+    try:
+        await asyncio.to_thread(email_service.send_email, **kwargs)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The email could not be sent. Check the address and try again.",
+        )
 
 
 async def _owned_session(session_id: str, doctor_id: str) -> Session:
@@ -66,7 +87,7 @@ async def _owned_patient(patient_id: str, doctor_id: str) -> Patient:
 @router.post("/{session_id}/report", response_model=Report, status_code=201)
 async def generate_report(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Report:
     """Generate (or regenerate) the structured report for a session.
 
@@ -76,6 +97,14 @@ async def generate_report(
     """
     session = await _owned_session(session_id, current.id)
 
+    # Nothing may be processed without the patient's consent (the recording
+    # screen gates on it, but the server must not rely on the UI).
+    if not session.consent_given:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Patient consent has not been recorded for this consultation",
+        )
+
     existing = await db.reports().find_one({"session_id": session_id})
     if existing and existing.get("confirmed"):
         raise HTTPException(
@@ -83,16 +112,33 @@ async def generate_report(
             detail="Case sheet is confirmed and cannot be regenerated",
         )
 
+    if not (session.transcript or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="There is no transcript yet - record the consultation first",
+        )
+
+    previous_status = session.status.value
     await db.sessions().update_one(
         {"id": session_id}, {"$set": {"status": "processing"}}
     )
 
-    report = await nlp.extract_report(
-        transcript=session.transcript,
-        session_id=session.id,
-        doctor_id=current.id,
-        patient_id=session.patient_id,
-    )
+    try:
+        report = await nlp.extract_report(
+            transcript=session.transcript,
+            session_id=session.id,
+            doctor_id=current.id,
+            patient_id=session.patient_id,
+        )
+    except Exception:
+        # Do not leave the session stuck on "processing" forever.
+        await db.sessions().update_one(
+            {"id": session_id}, {"$set": {"status": previous_status}}
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The case sheet could not be generated. Please try again.",
+        )
 
     await db.reports().update_one(
         {"session_id": session_id},
@@ -115,7 +161,7 @@ async def generate_report(
 @router.get("/{session_id}/report", response_model=Report)
 async def get_report(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Report:
     await _owned_session(session_id, current.id)  # ownership check
 
@@ -130,7 +176,7 @@ async def get_report(
 async def update_report(
     session_id: str,
     payload: ReportUpdate,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Report:
     """Doctor edits to a report. Rejected once confirmed — confirmed
     records are immutable.
@@ -148,7 +194,11 @@ async def update_report(
             detail="Case sheet is confirmed and cannot be edited",
         )
 
-    updates = {k: v for k, v in payload.model_dump(exclude_unset=True).items() if v is not None}
+    sent = payload.model_dump(exclude_unset=True)
+    updates = {k: v for k, v in sent.items() if v is not None}
+    # The chief complaint can be cleared by sending null.
+    if "chief_complaint" in sent and sent["chief_complaint"] is None:
+        updates["chief_complaint"] = None
     # Nested models (medications, followup) need dict conversion for Mongo.
     for key in ("medications", "followup"):
         if key in updates:
@@ -179,7 +229,7 @@ async def update_report(
 @router.post("/{session_id}/report/icd-codes", response_model=Report)
 async def generate_icd_codes(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Report:
     """Map this report's diagnoses to ICD-10-CM codes and attach them."""
     await _owned_session(session_id, current.id)  # ownership check
@@ -190,6 +240,11 @@ async def generate_icd_codes(
             status_code=status.HTTP_404_NOT_FOUND, detail="Case sheet not generated yet"
         )
     report = Report(**doc)
+    if report.confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Case sheet is confirmed and locked",
+        )
 
     diagnosis_texts = [d.text for d in report.diagnosis]
     codes = await icd_service.code_report_diagnoses(diagnosis_texts)
@@ -206,7 +261,7 @@ async def generate_icd_codes(
 @router.post("/{session_id}/report/interactions", response_model=Report)
 async def check_drug_interactions(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Report:
     """Check this report's medications against the curated interaction
     table and attach any flagged pairs."""
@@ -218,6 +273,11 @@ async def check_drug_interactions(
             status_code=status.HTTP_404_NOT_FOUND, detail="Case sheet not generated yet"
         )
     report = Report(**doc)
+    if report.confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Case sheet is confirmed and locked",
+        )
 
     medication_names = [m.name.text for m in report.medications]
     warnings = interaction_service.check_interactions(medication_names)
@@ -234,7 +294,7 @@ async def check_drug_interactions(
 @router.get("/{session_id}/report/safety", response_model=SafetyCheck)
 async def report_safety_check(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> SafetyCheck:
     """Live safety screen: the report's medicines against the patient's
     recorded allergies and the curated interaction table. Nothing is stored;
@@ -255,7 +315,8 @@ async def report_safety_check(
 async def confirm_report(
     session_id: str,
     background_tasks: BackgroundTasks,
-    current: Doctor = Depends(get_current_doctor),
+    payload: ConfirmRequest | None = None,
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Report:
     """Lock the report as confirmed. Irreversible — no unconfirm endpoint.
 
@@ -276,16 +337,52 @@ async def confirm_report(
     if doc.get("confirmed"):
         return Report(**doc)  # already confirmed — idempotent, not an error
 
+    # The allergy and interaction screen always runs at confirm. If it finds
+    # anything, the doctor must acknowledge it explicitly; the result is then
+    # saved with the report so the signed-off record shows what was flagged.
+    patient_for_check = await _owned_patient(session.patient_id, current.id)
+    to_check = Report(**doc)
+    safety = run_safety_check(
+        patient_for_check.allergies, [m.name.text for m in to_check.medications]
+    )
+    flagged = [w.message for w in safety.allergy_warnings] + [
+        f"{w.drug_a} + {w.drug_b}" for w in safety.interaction_warnings
+    ]
+    if flagged and not (payload and payload.acknowledge_warnings):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Safety warnings need your acknowledgement before confirming: "
+            + "; ".join(flagged),
+        )
+
     confirmed_at = datetime.now(timezone.utc)
 
-    await db.reports().update_one(
-        {"session_id": session_id},
-        {"$set": {"confirmed": True, "confirmed_at": confirmed_at}},
+    # Only one request can flip confirmed False -> True. A second, simultaneous
+    # confirm matches nothing here and must not send the emails again.
+    flipped = await db.reports().update_one(
+        {"session_id": session_id, "confirmed": {"$ne": True}},
+        {
+            "$set": {
+                "confirmed": True,
+                "confirmed_at": confirmed_at,
+                "interaction_warnings": [
+                    w.model_dump() for w in safety.interaction_warnings
+                ],
+            }
+        },
     )
+    if flipped.matched_count == 0:
+        return Report(**await db.reports().find_one({"session_id": session_id}))
 
     await db.sessions().update_one(
         {"id": session_id},
-        {"$set": {"status": "confirmed", "encounter_end": confirmed_at}},
+        {
+            "$set": {
+                "status": "confirmed",
+                "encounter_end": confirmed_at,
+                "confirmed_at": confirmed_at,
+            }
+        },
     )
 
     updated = await db.reports().find_one({"session_id": session_id})
@@ -301,12 +398,31 @@ async def confirm_report(
     return confirmed_report
 
 
+@router.post("/{session_id}/report/resend", response_model=Report)
+async def resend_report_email(
+    session_id: str,
+    current: Doctor = Depends(get_approved_doctor),
+) -> Report:
+    """Try the email to the patient again (after a failure, or once a wrong
+    address has been corrected). Only for a confirmed case sheet."""
+    session = await _owned_session(session_id, current.id)
+    doc = await db.reports().find_one({"session_id": session_id})
+    if doc is None or not doc.get("confirmed"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only a confirmed case sheet can be sent",
+        )
+    patient = await _owned_patient(session.patient_id, current.id)
+    await auto_send.send_report_to_patient(Report(**doc), patient, current)
+    return Report(**await db.reports().find_one({"session_id": session_id}))
+
+
 @router.post("/{session_id}/referral", response_model=ReferralSummary, status_code=201)
 async def create_referral(
     session_id: str,
     payload: ReferralCreate,
     background_tasks: BackgroundTasks,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> ReferralSummary:
     """Generate (or regenerate) the referral summary for a session.
 
@@ -355,7 +471,7 @@ async def create_referral(
         reason=reason,
         chief_complaint=report.chief_complaint.text if report.chief_complaint else None,
         diagnosis=[d.text for d in report.diagnosis],
-        icd_codes=[f"{c.code} — {c.display}" for c in report.icd_codes],
+        icd_codes=[f"{c.code} - {c.display}" + ("" if c.verified else " (unverified - confirm before use)") for c in report.icd_codes],
         medications=[
             " — ".join(
                 part
@@ -387,7 +503,7 @@ async def create_referral(
 @router.get("/{session_id}/referral", response_model=ReferralSummary)
 async def get_referral(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> ReferralSummary:
     await _owned_session(session_id, current.id)  # ownership check
 
@@ -403,7 +519,7 @@ async def get_referral(
 async def email_referral(
     session_id: str,
     payload: EmailReferralRequest,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> dict:
     """Send the referral letter directly to the specialist by email —
     same pattern as email_card: real SMTP send, no mail-client popup.
@@ -446,7 +562,7 @@ async def email_referral(
             signoff += f" ({current.state_medical_council})"
         body_lines.append(signoff)
 
-    email_service.send_email(
+    await _send_email_or_502(
         to_address=payload.to_email,
         subject=f"Referral: {patient.full_name}",
         body="\n".join(body_lines),
@@ -457,7 +573,7 @@ async def email_referral(
 @router.get("/{session_id}/referral/pdf")
 async def export_referral_pdf(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Response:
     """Download the referral summary as a PDF letter."""
     session = await _owned_session(session_id, current.id)
@@ -487,7 +603,7 @@ async def generate_card(
     session_id: str,
     language: Language,
     background_tasks: BackgroundTasks,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> PatientCard:
     """Generate the patient explanation card, in the given language.
 
@@ -521,7 +637,8 @@ async def generate_card(
         upsert=True,
     )
 
-    background_tasks.add_task(auto_send.send_card_to_patient, card, patient)
+    if settings.auto_send_card:
+        background_tasks.add_task(auto_send.send_card_to_patient, card, patient)
 
     return card
 
@@ -530,7 +647,7 @@ async def generate_card(
 async def get_card(
     session_id: str,
     language: Language,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> PatientCard:
     await _owned_session(session_id, current.id)
 
@@ -549,7 +666,7 @@ async def email_card(
     session_id: str,
     language: Language,
     payload: EmailCardRequest,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> dict:
     """Actually send the patient card by email via SMTP — no browser
     mail-client popup, this really sends.
@@ -573,7 +690,7 @@ async def email_card(
     if card.warning_signs:
         body_lines += ["", "Return immediately if:", *[f"- {w}" for w in card.warning_signs]]
 
-    email_service.send_email(
+    await _send_email_or_502(
         to_address=payload.to_email,
         subject=f"Visit summary for {patient.full_name}",
         body="\n".join(body_lines),
@@ -584,7 +701,7 @@ async def email_card(
 @router.get("/{session_id}/fhir")
 async def export_fhir(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> dict:
     """Export the confirmed report as a FHIR R4 Bundle.
 
@@ -607,12 +724,12 @@ async def export_fhir(
 
     patient = await _owned_patient(session.patient_id, current.id)
 
-    return fhir.build_fhir_bundle(report, session, patient)
+    return fhir.build_fhir_bundle(report, session, patient, current)
 
 @router.get("/{session_id}/pdf")
 async def export_pdf(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Response:
     """Download the confirmed report as a PDF."""
     session = await _owned_session(session_id, current.id)
@@ -659,7 +776,7 @@ async def _confirmed_rx_context(session_id: str, current: Doctor):
 @router.get("/{session_id}/prescription.pdf")
 async def export_prescription_pdf(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Response:
     """Printable prescription with the doctor's registration number."""
     report, patient = await _confirmed_rx_context(session_id, current)
@@ -676,7 +793,7 @@ async def export_prescription_pdf(
 @router.post("/{session_id}/prescription/send")
 async def send_prescription(
     session_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> dict:
     """Email the prescription PDF to the patient; WhatsApp gets a short note
     (WhatsApp here is text-only, see services/whatsapp.py)."""
@@ -728,7 +845,7 @@ async def send_prescription(
 async def export_card_pdf(
     session_id: str,
     language: Language,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Response:
     """Download the patient card as a PDF, in its own script."""
     session = await _owned_session(session_id, current.id)

@@ -4,6 +4,7 @@ Only reads CONFIRMED reports — same rule as the patient card and FHIR
 export: a doctor should never get an answer built on unreviewed AI output.
 """
 
+import asyncio
 from anthropic import Anthropic
 
 from config import settings
@@ -70,7 +71,8 @@ async def ask_about_patient(
     )
 
     client = _get_client()
-    response = client.messages.create(
+    response = await asyncio.to_thread(
+        client.messages.create,
         model=settings.nlp_model,
         max_tokens=500,
         system=_SYSTEM_PROMPT,

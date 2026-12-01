@@ -30,11 +30,40 @@ class Settings(BaseSettings):
     whisper_model: str = "medium"                  # streaming, 6GB VRAM
     eval_whisper_model: str = "medium"           # offline eval only
     whisper_compute_type: str = "int8"
+    # "cpu" (default, works everywhere) or "cuda" (NVIDIA GPU, much more
+    # accurate models become usable live). For cuda also set
+    # WHISPER_MODEL=medium and WHISPER_COMPUTE_TYPE=float16 in .env.
+    whisper_device: str = "cpu"
+    # Gives Whisper a short list of common clinic words before it listens.
+    # Helped symptom/medicine pick-up in the tiny-model test; set false to turn off.
+    whisper_medical_prompt: bool = True
     stream_partial_interval_ms: int = 2000
     vad_silence_ms: int = 700
+    # The translated patient card is AI-written and the doctor never reads it
+    # in the target language, so it is NOT emailed automatically by default.
+    # Set AUTO_SEND_CARD=true in .env to restore the old behaviour.
+    auto_send_card: bool = False
+
+    # Lets doctors re-run the paid / heavy evaluations from the UI.
+    enable_eval_runs: bool = False
+
+    # Set TRUE only when every request comes through a tunnel such as
+    # cloudflared, so rate limits use the real visitor address.
+    trust_proxy_headers: bool = False
+
+    # Clinic invite code for NEW receptionist accounts. Empty = signup stays
+    # open (old behaviour). When set (RECEPTIONIST_INVITE_CODE in .env), email
+    # signup must supply it and Google sign-up of new receptionists is blocked.
+    receptionist_invite_code: str = ""
+
+    # Doctors must be approved by the admin (python admin_tool.py) before they
+    # can use any clinical feature. Pending and rejected accounts can still sign
+    # in, finish their profile and see their status, nothing more. Set
+    # REQUIRE_DOCTOR_APPROVAL=false in .env only for a local demo.
+    require_doctor_approval: bool = True
 
     # Development
-    use_mock: bool = True
+    use_mock: bool = False
     cache_llm_responses: bool = True
 
     smtp_email: str = ""
@@ -64,3 +93,10 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+_DEFAULT_JWT_SECRET = "dev-secret-change-me"
+if settings.jwt_secret == _DEFAULT_JWT_SECRET or len(settings.jwt_secret) < 32:
+    raise RuntimeError(
+        "JWT_SECRET is missing or too short. Set a random value of at least 32 "
+        "characters in backend/.env (e.g. python -c 'import secrets; print(secrets.token_urlsafe(48))')."
+    )

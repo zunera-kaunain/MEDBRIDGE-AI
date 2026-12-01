@@ -65,6 +65,32 @@ async def _verify_google_token(credential: str) -> dict:
     return info
 
 
+async def _claim_unverified(collection, doc: dict) -> dict:
+    """Stops account pre-hijacking.
+
+    Someone could register a victim's email with their own password. The
+    victim never confirms it, but later signs in with Google. Google proves the
+    victim owns the address, so the leftover password (and any token issued with
+    it) is removed instead of being merged into the Google sign-in.
+    """
+    if doc.get("hashed_password") is not None and not doc.get("email_verified", True):
+        await collection.update_one(
+            {"id": doc["id"]},
+            {
+                "$set": {
+                    "hashed_password": None,
+                    "auth_provider": AuthProvider.GOOGLE.value,
+                    "email_verified": True,
+                    "verify_token_hash": None,
+                    "verify_expires_at": None,
+                },
+                "$inc": {"token_version": 1},
+            },
+        )
+        doc = await collection.find_one({"id": doc["id"]})
+    return doc
+
+
 @router.get("/google/config")
 async def google_config() -> dict:
     """Lets the frontend know whether to show the Google button at all."""
@@ -80,14 +106,22 @@ async def google_sign_in(payload: GoogleSignInRequest):
     if payload.role == "receptionist":
         doc = await db.receptionists().find_one({"email": email})
         if doc is None:
+            if settings.receptionist_invite_code:
+                raise HTTPException(
+                    status_code=403,
+                    detail="New receptionist accounts need a clinic invite code. "
+                    "Create the account with email sign-up instead.",
+                )
             receptionist = Receptionist(
                 email=email, auth_provider=AuthProvider.GOOGLE, full_name=name
             )
             await db.receptionists().insert_one(receptionist.model_dump())
         else:
-            receptionist = Receptionist(**doc)
+            receptionist = Receptionist(**await _claim_unverified(db.receptionists(), doc))
         return ReceptionistTokenResponse(
-            access_token=create_access_token(receptionist.id, role="receptionist"),
+            access_token=create_access_token(
+                receptionist.id, role="receptionist", token_version=receptionist.token_version
+            ),
             receptionist=ReceptionistPublic(**receptionist.model_dump()),
         )
 
@@ -96,8 +130,8 @@ async def google_sign_in(payload: GoogleSignInRequest):
         doctor = Doctor(email=email, auth_provider=AuthProvider.GOOGLE, full_name=name)
         await db.doctors().insert_one(doctor.model_dump())
     else:
-        doctor = Doctor(**doc)
+        doctor = Doctor(**await _claim_unverified(db.doctors(), doc))
     return TokenResponse(
-        access_token=create_access_token(doctor.id),
+        access_token=create_access_token(doctor.id, token_version=doctor.token_version),
         doctor=DoctorPublic(**doctor.model_dump()),
     )

@@ -24,5 +24,7 @@ class Reminder(BaseModel):
     message: str
 
     sent: bool = False
+    attempts: int = 0       # failed send attempts so far
+    failed: bool = False    # gave up after too many failed attempts
     sent_at: datetime | None = None
     created_at: datetime = Field(default_factory=utcnow)

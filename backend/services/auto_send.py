@@ -12,6 +12,9 @@ Silently skips whichever channel the patient has no contact info for
 import asyncio
 import logging
 
+import database as db
+from models.common import utcnow
+
 from models.doctor import Doctor
 from models.patient import Patient
 from models.report import PatientCard, ReferralSummary, Report
@@ -20,6 +23,17 @@ from services import pdf as pdf_service
 from services import whatsapp as whatsapp_service
 
 logger = logging.getLogger(__name__)
+
+
+async def _record_delivery(session_id: str, status: str, to: str | None, error: str | None = None) -> None:
+    """Save what happened, so the doctor can see it and retry a failure."""
+    try:
+        await db.reports().update_one(
+            {"session_id": session_id},
+            {"$set": {"delivery": {"status": status, "to": to, "at": utcnow(), "error": error}}},
+        )
+    except Exception:
+        logger.exception("Could not record delivery status for session %s", session_id)
 
 
 async def send_report_to_patient(report: Report, patient: Patient, doctor: Doctor) -> None:
@@ -47,8 +61,14 @@ async def send_report_to_patient(report: Report, patient: Patient, doctor: Docto
                     )
                 ],
             )
-        except Exception:
+            await _record_delivery(report.session_id, "sent", patient.email)
+        except Exception as exc:
             logger.exception("Auto-send: report email failed for patient %s", patient.id)
+            await _record_delivery(
+                report.session_id, "failed", patient.email, type(exc).__name__
+            )
+    else:
+        await _record_delivery(report.session_id, "skipped", None, "No email on file")
 
     if patient.phone:
         try:

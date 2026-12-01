@@ -81,19 +81,33 @@ async def lifespan(app: FastAPI):
     await db.close_db()
 
 
+_prod = settings.environment == "production"
 app = FastAPI(
+    docs_url=None if _prod else "/docs",
+    redoc_url=None if _prod else "/redoc",
+    openapi_url=None if _prod else "/openapi.json",
     title="MedBridge AI",
     description="Multilingual OPD Documentation Assistant",
     version="0.1.0",
     lifespan=lifespan,
 )
 
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if _prod:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 @app.middleware("http")

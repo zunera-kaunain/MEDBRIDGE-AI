@@ -7,10 +7,13 @@ flow stays untouched and this can be deleted cleanly if the approach
 changes.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import hmac
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pymongo.errors import DuplicateKeyError
 
 import database as db
+from config import settings
 from middleware.auth import get_current_receptionist
 from models.common import AuthProvider
 from models.doctor import AboutUpdate, PendingVerification
@@ -22,7 +25,14 @@ from models.receptionist import (
     ReceptionistTokenResponse,
 )
 from services.verification import issue_verification
-from utils.rate_limit import check_rate_limit, rate_limit
+from utils.rate_limit import (
+    check_rate_limit,
+    clear_failures,
+    client_ip,
+    rate_limit,
+    record_failure,
+    too_many_failures,
+)
 from utils.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth/receptionist", tags=["receptionist-auth"])
@@ -39,6 +49,14 @@ def _to_public(receptionist: Receptionist) -> ReceptionistPublic:
     dependencies=[Depends(rate_limit("register", 10, 3600))],
 )
 async def register(payload: ReceptionistRegister) -> PendingVerification:
+    if settings.receptionist_invite_code and not hmac.compare_digest(
+        payload.invite_code.strip().encode(),
+        settings.receptionist_invite_code.encode(),
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid clinic invite code. Ask your clinic for the code.",
+        )
     try:
         hashed = hash_password(payload.password)
     except ValueError as exc:
@@ -76,8 +94,10 @@ async def register(payload: ReceptionistRegister) -> PendingVerification:
     response_model=ReceptionistTokenResponse,
     dependencies=[Depends(rate_limit("login", 15, 60))],
 )
-async def login(payload: ReceptionistLogin) -> ReceptionistTokenResponse:
-    check_rate_limit(f"login:receptionist:{payload.email.lower()}", 8, 900)
+async def login(payload: ReceptionistLogin, request: Request) -> ReceptionistTokenResponse:
+    # Failed attempts only, per email and per visitor address (see doctor login).
+    fail_key = f"login-fail:receptionist:{payload.email.lower()}:{client_ip(request)}"
+    too_many_failures(fail_key, 8, 900)
     doc = await db.receptionists().find_one({"email": payload.email.lower()})
 
     # Same error for unknown email and wrong password, same reasoning as
@@ -88,6 +108,7 @@ async def login(payload: ReceptionistLogin) -> ReceptionistTokenResponse:
     )
 
     if doc is None:
+        record_failure(fail_key)
         raise invalid
 
     receptionist = Receptionist(**doc)
@@ -98,7 +119,9 @@ async def login(payload: ReceptionistLogin) -> ReceptionistTokenResponse:
         )
 
     if not verify_password(payload.password, receptionist.hashed_password):
+        record_failure(fail_key)
         raise invalid
+    clear_failures(fail_key)
 
     if not receptionist.email_verified:
         raise HTTPException(
@@ -107,7 +130,9 @@ async def login(payload: ReceptionistLogin) -> ReceptionistTokenResponse:
         )
 
     return ReceptionistTokenResponse(
-        access_token=create_access_token(receptionist.id, role="receptionist"),
+        access_token=create_access_token(
+            receptionist.id, role="receptionist", token_version=receptionist.token_version
+        ),
         receptionist=_to_public(receptionist),
     )
 

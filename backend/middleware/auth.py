@@ -12,9 +12,11 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import database as db
+from config import settings
+from models.common import VerificationStatus
 from models.doctor import Doctor
 from models.receptionist import Receptionist
-from utils.security import decode_access_token, decode_access_token_role
+from utils.security import decode_access_token, decode_access_token_role, token_is_current
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -48,10 +50,27 @@ async def get_current_doctor(
         raise unauthorized
 
     doc = await db.doctors().find_one({"id": doctor_id})
-    if doc is None:
+    if doc is None or not token_is_current(credentials.credentials, doc):
         raise unauthorized
 
     return Doctor(**doc)
+
+
+async def get_approved_doctor(
+    current: Doctor = Depends(get_current_doctor),
+) -> Doctor:
+    """Signed-in doctor whose credentials the admin has approved.
+
+    Use this on every route that touches patients, consultations or reports.
+    get_current_doctor stays for account routes (profile, status, sign-out),
+    which a pending doctor needs in order to finish onboarding.
+    """
+    if settings.require_doctor_approval and current.verification_status != VerificationStatus.VERIFIED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is waiting for admin approval. Clinical features unlock once it is approved.",
+        )
+    return current
 
 
 async def require_complete_profile(
@@ -92,7 +111,7 @@ async def get_current_receptionist(
         raise unauthorized
 
     doc = await db.receptionists().find_one({"id": account_id})
-    if doc is None:
+    if doc is None or not token_is_current(credentials.credentials, doc):
         raise unauthorized
 
     return Receptionist(**doc)
@@ -141,13 +160,13 @@ def require_role(*allowed: str):
 
         if role == "doctor":
             doc = await db.doctors().find_one({"id": account_id})
-            if doc is None:
+            if doc is None or not token_is_current(credentials.credentials, doc):
                 raise unauthorized
             return Doctor(**doc)
 
         if role == "receptionist":
             doc = await db.receptionists().find_one({"id": account_id})
-            if doc is None:
+            if doc is None or not token_is_current(credentials.credentials, doc):
                 raise unauthorized
             return Receptionist(**doc)
 

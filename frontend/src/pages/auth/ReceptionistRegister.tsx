@@ -14,6 +14,7 @@ export default function ReceptionistRegister() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [inviteCode, setInviteCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [agreed, setAgreed] = useState(false)
@@ -23,7 +24,7 @@ export default function ReceptionistRegister() {
     setError('')
     setBusy(true)
     try {
-      await register(email, password, fullName)
+      await register(email, password, fullName, inviteCode)
       // The email must be confirmed before the first sign-in.
       navigate('/check-email', { state: { email, role: 'receptionist' } })
     } catch (err) {
@@ -83,6 +84,15 @@ export default function ReceptionistRegister() {
             hint="At least 8 characters."
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+          />
+
+          <Field
+            label="Clinic invite code"
+            name="invite_code"
+            autoComplete="off"
+            hint="Ask your clinic for this code. Leave blank if your clinic has not set one."
+            value={inviteCode}
+            onChange={(e) => setInviteCode(e.target.value)}
           />
 
           <ConsentCheckbox checked={agreed} onChange={setAgreed} />

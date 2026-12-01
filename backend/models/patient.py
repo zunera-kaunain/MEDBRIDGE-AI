@@ -5,10 +5,52 @@ consultation, and the record belongs to that doctor's clinic.
 """
 
 from datetime import datetime
+import re
 
 from pydantic import BaseModel, Field, field_validator
 
 from .common import Gender, Language, new_id, utcnow
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+
+
+def _clean_phone(v):
+    """Allow digits with the usual + - ( ) and spaces; 7 to 15 digits."""
+    if v is None:
+        return v
+    v = v.strip()
+    if not v:
+        return None
+    if not re.fullmatch(r"\+?[\d\s\-()]+", v) or not 7 <= len(re.sub(r"\D", "", v)) <= 15:
+        raise ValueError("Enter a valid phone number")
+    return v
+
+
+def _clean_abha(v):
+    """An ABHA number is 14 digits, often written 12-3456-7890-1234."""
+    if v is None:
+        return v
+    v = v.strip()
+    if not v:
+        return None
+    if len(re.sub(r"[\s\-]", "", v)) != 14 or not re.sub(r"[\s\-]", "", v).isdigit():
+        raise ValueError("ABHA number must be 14 digits")
+    return v
+
+def _clean_email(v):
+    """Trim and check the shape of an address. Reports and cards are emailed to
+    this address automatically, so an obviously broken one is rejected up
+    front instead of failing silently later. (A well-formed but wrong address
+    can still not be caught here.)"""
+    if v is None:
+        return v
+    v = v.strip().lower()
+    if not v:
+        return None
+    if len(v) > 254 or not _EMAIL_RE.match(v):
+        raise ValueError("Enter a valid email address")
+    return v
 
 
 def _clean_allergies(v):
@@ -30,6 +72,21 @@ class PatientCreate(BaseModel):
     gender: Gender
     phone: str | None = None
     email: str | None = None
+
+    @field_validator("email")
+    @classmethod
+    def _email_ok(cls, v):
+        return _clean_email(v)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone_ok(cls, v):
+        return _clean_phone(v)
+
+    @field_validator("abha_id")
+    @classmethod
+    def _abha_ok(cls, v):
+        return _clean_abha(v)
     abha_id: str | None = None          # optional, never validated by us
     preferred_language: Language = Language.ENGLISH
     allergies: list[str] = Field(default_factory=list)
@@ -56,6 +113,21 @@ class ReceptionistPatientCreate(BaseModel):
     gender: Gender
     phone: str = Field(min_length=1)       # mandatory at receptionist intake
     email: str = Field(min_length=1)       # mandatory at receptionist intake
+
+    @field_validator("email")
+    @classmethod
+    def _email_ok(cls, v):
+        return _clean_email(v)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone_ok(cls, v):
+        return _clean_phone(v)
+
+    @field_validator("abha_id")
+    @classmethod
+    def _abha_ok(cls, v):
+        return _clean_abha(v)
     abha_id: str | None = None
     preferred_language: Language = Language.ENGLISH
     chief_complaint: str | None = None     # optional — not every intake states one
@@ -75,6 +147,21 @@ class PatientUpdate(BaseModel):
     gender: Gender | None = None
     phone: str | None = None
     email: str | None = None
+
+    @field_validator("email")
+    @classmethod
+    def _email_ok(cls, v):
+        return _clean_email(v)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone_ok(cls, v):
+        return _clean_phone(v)
+
+    @field_validator("abha_id")
+    @classmethod
+    def _abha_ok(cls, v):
+        return _clean_abha(v)
     abha_id: str | None = None
     preferred_language: Language | None = None
     allergies: list[str] | None = None

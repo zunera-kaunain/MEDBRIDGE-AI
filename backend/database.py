@@ -73,6 +73,10 @@ def vitals():
 async def ensure_indexes() -> None:
     """Create indexes. Idempotent — safe to run on every startup."""
     await doctors().create_index("email", unique=True)
+    await doctors().create_index("id")
+    await receptionists().create_index("id")
+    await patients().create_index("id")
+    await sessions().create_index("id")
     await receptionists().create_index("email", unique=True)
     await password_resets().create_index("token_hash", unique=True)
     # Mongo deletes expired reset records on its own once expires_at passes.

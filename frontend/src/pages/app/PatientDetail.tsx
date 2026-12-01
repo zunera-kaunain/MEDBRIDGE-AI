@@ -99,8 +99,8 @@ export default function PatientDetail() {
         full_name: editForm.full_name,
         age: Number(editForm.age),
         gender: editForm.gender,
-        phone: editForm.phone || undefined,
-        email: editForm.email || undefined,
+        phone: editForm.phone.trim() || '',
+        email: editForm.email.trim() || '',
         preferred_language: editForm.preferred_language,
         allergies: editForm.allergies
           .split(',')

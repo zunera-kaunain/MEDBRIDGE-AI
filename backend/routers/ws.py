@@ -14,10 +14,11 @@ import json
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 
 import database as db
-from models.common import LanguagePair
+from config import settings
+from models.common import LanguagePair, VerificationStatus
 from models.session import FinalEvent
 from services import asr
-from utils.security import decode_access_token
+from utils.security import decode_access_token, token_is_current
 
 router = APIRouter()
 
@@ -57,10 +58,29 @@ async def session_websocket(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    # Recording needs the patient's consent first (the UI already gates on
+    # this; the server must not rely on the UI), and a confirmed case sheet
+    # is locked, so its transcript can no longer change.
+    doctor_doc = await db.doctors().find_one({"id": doctor_id})
+    if doctor_doc is None or not token_is_current(token, doctor_doc) or (
+        settings.require_doctor_approval
+        and doctor_doc.get("verification_status") != VerificationStatus.VERIFIED.value
+    ):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    if not session.get("consent_given") or session.get("status") == "confirmed":
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     await websocket.accept()
 
     audio_queue: asyncio.Queue = asyncio.Queue()
-    transcript_parts: list[str] = []
+    # Continue after whatever was already transcribed. Starting from empty
+    # would overwrite the earlier text when recording is resumed or the
+    # connection is re-opened after a drop.
+    existing = (session.get("transcript") or "").strip()
+    transcript_parts: list[str] = [existing] if existing else []
 
     async def receive_audio():
         """Pull frames off the WebSocket and push them onto the queue."""
@@ -101,7 +121,7 @@ async def session_websocket(
         # Surface the error to the client instead of just dropping silently.
         try:
             await websocket.send_text(
-                json.dumps({"type": "error", "message": str(exc)})
+                json.dumps({"type": "error", "message": "Transcription error. Please stop and start the recording again."})
             )
         except Exception:
             pass

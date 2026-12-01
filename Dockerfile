@@ -20,15 +20,17 @@ RUN npm run build
 FROM python:3.12-slim
 WORKDIR /app/backend
 
-# WeasyPrint (PDF export) needs these system libraries.
+# Fonts for the PDFs. The patient-card PDF is rendered by headless Chromium,
+# which is installed further down with Playwright.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b fonts-dejavu-core \
+      fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt ./
 # The CUDA wheels are only useful with a GPU; skip them in the CPU image.
 RUN grep -v "^nvidia-" requirements.txt > requirements.cpu.txt \
-    && pip install --no-cache-dir -r requirements.cpu.txt
+    && pip install --no-cache-dir -r requirements.cpu.txt \
+    && playwright install --with-deps chromium
 
 COPY backend/ ./
 COPY --from=frontend /app/frontend/dist /app/frontend/dist

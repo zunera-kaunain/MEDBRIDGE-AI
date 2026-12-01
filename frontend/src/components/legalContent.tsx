@@ -36,8 +36,7 @@ export const PRIVACY: LegalDoc = {
           <p>
             <strong>Consultations:</strong> a live transcript, the structured clinical
             report made from it (symptoms, diagnosis, medicines, follow-up) and the
-            patient card. The audio is processed as it streams and is not saved; only its
-            length is kept.
+            patient card. The audio is processed as it streams and is not saved.
           </p>
           <p>
             <strong>Activity log:</strong> a record of which account opened or changed
@@ -64,10 +63,15 @@ export const PRIVACY: LegalDoc = {
             A doctor sees the patients assigned to them and their consultation records.
             Front desk staff see patient registration details and the status of a visit,
             but never the transcript, report, diagnosis, medicines or patient card.
+            They do see the complaint written at registration and the reason on a
+            referral, and those can mention a condition.
           </p>
           <p>
-            Patients do not have accounts. They receive their own card by email when the
-            doctor sends it.
+            Patients do not have accounts. When the doctor confirms a case sheet, it
+            is emailed automatically to the patient email address on file, so that address
+            must be correct. A referral letter is emailed when it is generated. The
+            translated patient card is sent only when the doctor sends it, unless the
+            clinic has switched on automatic card sending.
           </p>
         </>
       ),
@@ -80,7 +84,9 @@ export const PRIVACY: LegalDoc = {
           (Claude) to extract the report and write the patient card, the US National
           Library of Medicine API to look up ICD-10 codes, and Gmail to deliver emails and
           password-reset links. If you use Google sign-in, Google confirms your identity.
-          Speech-to-text runs on the clinic's own server.
+          Speech-to-text runs on the clinic's own server. Text and WhatsApp
+          notices through Twilio are built but switched off unless the clinic sets them up;
+          if enabled, the patient's phone number and a short message go to Twilio.
         </p>
       ),
     },
@@ -109,7 +115,10 @@ export const PRIVACY: LegalDoc = {
       body: (
         <p>
           This is a capstone prototype. Use sample or consented data only, not real
-          patient records, unless the clinic has approved it.
+          patient records, unless the clinic has approved it. Consent here is a box the
+          doctor ticks. India's Digital Personal Data Protection Act, 2023 sets notice and
+          consent rules for real patient data that this prototype does not yet meet, and
+          this policy has not been reviewed by a lawyer.
         </p>
       ),
     },

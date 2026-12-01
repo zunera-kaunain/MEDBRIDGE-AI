@@ -5,7 +5,7 @@ import { PublicFooter } from '../components/PublicFooter'
 export default function About() {
   return (
     <div className="min-h-screen">
-      <PublicNav />
+      <PublicNav marketing />
 
       <div className="mx-auto max-w-5xl px-6 py-20">
         <BackButton fallback="/" className="mb-8" />

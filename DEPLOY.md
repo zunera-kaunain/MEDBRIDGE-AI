@@ -5,7 +5,7 @@ there is nothing to configure for CORS and the recording WebSocket just works.
 
 ## A. One machine, one URL (the project's main design)
 
-Use the GPU laptop. The app runs on clinic hardware and audio never leaves it.
+Use the clinic laptop. The app runs on clinic hardware and audio never leaves it. Speech recognition runs on the CPU by default (`WHISPER_DEVICE=cpu`); set it to `cuda` only if the laptop has a working NVIDIA GPU.
 
 1. **Build the website once** (and again after any frontend change):
    ```
@@ -17,10 +17,12 @@ Use the GPU laptop. The app runs on clinic hardware and audio never leaves it.
    ```
    ENVIRONMENT=production
    JWT_SECRET=<random string, 32+ characters>
-   MONGODB_URL=mongodb+srv://...
+   MONGODB_URL=mongodb://localhost:27017   # local MongoDB (an Atlas mongodb+srv:// URL also works)
    USE_MOCK=false
    ANTHROPIC_API_KEY=...
-   WHISPER_MODEL=medium          # "small" if the GPU has < 4 GB
+   WHISPER_MODEL=small           # "tiny" for the fastest live captions on a CPU
+   RECEPTIONIST_INVITE_CODE=<clinic code>   # required to create a receptionist account
+   TRUST_PROXY_HEADERS=true      # only when using the tunnel in step 4
    FRONTEND_URL=https://<your-public-url>   # used in password-reset emails
    GOOGLE_CLIENT_ID=...          # optional; add the public URL to the
                                  # "Authorized JavaScript origins" in Google Cloud
@@ -57,6 +59,6 @@ Use `WHISPER_MODEL=tiny` or `small` — there is no GPU in the container.
 
 - Rate-limit counters live in memory and reset when the server restarts.
 - Sign-in tokens last 8 hours. After that the app shows "session expired".
-- Back up MongoDB Atlas data before deleting accounts: deleting a doctor
+- Back up the MongoDB data before deleting accounts: deleting a doctor
   removes their patients and records for good.
 - Run the tests: `cd backend && python -m pytest` (CI does this on every push).

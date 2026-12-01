@@ -4,7 +4,7 @@ Google OAuth lands later; email/password is enough to unblock everything
 downstream and is simpler to test.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pymongo.errors import DuplicateKeyError
 
 import database as db
@@ -19,7 +19,14 @@ from models.doctor import (
     TokenResponse,
 )
 from services.verification import issue_verification
-from utils.rate_limit import check_rate_limit, rate_limit
+from utils.rate_limit import (
+    check_rate_limit,
+    clear_failures,
+    client_ip,
+    rate_limit,
+    record_failure,
+    too_many_failures,
+)
 from utils.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -75,10 +82,12 @@ async def register(payload: DoctorRegister) -> PendingVerification:
     response_model=TokenResponse,
     dependencies=[Depends(rate_limit("login", 15, 60))],
 )
-async def login(payload: DoctorLogin) -> TokenResponse:
-    # Per-email limit too, so password guessing against one account is
-    # slowed even when the attempts come from many addresses.
-    check_rate_limit(f"login:doctor:{payload.email.lower()}", 8, 900)
+async def login(payload: DoctorLogin, request: Request) -> TokenResponse:
+    # Only FAILED attempts count, and they are counted per email AND per visitor
+    # address. So someone typing wrong passwords for a doctor from elsewhere
+    # cannot lock that doctor out of their own sign-in.
+    fail_key = f"login-fail:doctor:{payload.email.lower()}:{client_ip(request)}"
+    too_many_failures(fail_key, 8, 900)
     doc = await db.doctors().find_one({"email": payload.email.lower()})
 
     # Same error for unknown email and wrong password — telling an attacker
@@ -89,6 +98,7 @@ async def login(payload: DoctorLogin) -> TokenResponse:
     )
 
     if doc is None:
+        record_failure(fail_key)
         raise invalid
 
     doctor = Doctor(**doc)
@@ -99,7 +109,9 @@ async def login(payload: DoctorLogin) -> TokenResponse:
         )
 
     if not verify_password(payload.password, doctor.hashed_password):
+        record_failure(fail_key)
         raise invalid
+    clear_failures(fail_key)
 
     # Checked after the password so the message only reaches the account's owner.
     if not doctor.email_verified:
@@ -109,7 +121,7 @@ async def login(payload: DoctorLogin) -> TokenResponse:
         )
 
     return TokenResponse(
-        access_token=create_access_token(doctor.id),
+        access_token=create_access_token(doctor.id, token_version=doctor.token_version),
         doctor=_to_public(doctor),
     )
 

@@ -21,6 +21,7 @@ class ReceptionistRegister(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
     full_name: str
+    invite_code: str = ""
 
 
 class ReceptionistLogin(BaseModel):
@@ -40,6 +41,7 @@ class Receptionist(BaseModel):
     bio: str | None = None
     avatar: str | None = None
     email_verified: bool = True  # older accounts count as verified
+    token_version: int = 0              # bump to invalidate every issued token
 
 
 class ReceptionistPublic(BaseModel):

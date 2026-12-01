@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from middleware.auth import get_current_doctor
+from config import settings
+from middleware.auth import get_approved_doctor
 from models.doctor import Doctor
 
 router = APIRouter(prefix="/api/evaluation", tags=["evaluation"])
@@ -30,6 +31,11 @@ def _load(filename: str) -> dict:
 
 
 async def _run_script(script_name: str) -> None:
+    if not settings.enable_eval_runs:
+        raise HTTPException(
+            status_code=403,
+            detail="Re-running evaluations is switched off (ENABLE_EVAL_RUNS=false).",
+        )
     """Run an evaluation script as a subprocess and wait for it to finish.
 
     Requires the Proactor event loop (set in run.py) — the default
@@ -50,17 +56,17 @@ async def _run_script(script_name: str) -> None:
 
 
 @router.get("/extraction")
-async def get_extraction_eval(current: Doctor = Depends(get_current_doctor)) -> dict:
+async def get_extraction_eval(current: Doctor = Depends(get_approved_doctor)) -> dict:
     return _load("extraction_eval.json")
 
 
 @router.get("/wer")
-async def get_wer_eval(current: Doctor = Depends(get_current_doctor)) -> dict:
+async def get_wer_eval(current: Doctor = Depends(get_approved_doctor)) -> dict:
     return _load("wer_eval.json")
 
 
 @router.post("/extraction/run")
-async def rerun_extraction_eval(current: Doctor = Depends(get_current_doctor)) -> dict:
+async def rerun_extraction_eval(current: Doctor = Depends(get_approved_doctor)) -> dict:
     """Re-run entity extraction evaluation. Makes real Claude API calls —
     takes roughly 20-40 seconds for the 6-clip evaluation set.
     """
@@ -69,7 +75,7 @@ async def rerun_extraction_eval(current: Doctor = Depends(get_current_doctor)) -
 
 
 @router.post("/wer/run")
-async def rerun_wer_eval(current: Doctor = Depends(get_current_doctor)) -> dict:
+async def rerun_wer_eval(current: Doctor = Depends(get_approved_doctor)) -> dict:
     """Re-run ASR WER/CER evaluation. Re-transcribes each clip with
     Whisper on CPU — can take several minutes.
     """

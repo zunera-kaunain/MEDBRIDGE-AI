@@ -10,6 +10,7 @@ Cost note: this runs once per consultation, on Haiku. Never Sonnet, never
 in a loop, and always through the dev cache while prompt-tuning.
 """
 
+import asyncio
 import json
 
 from anthropic import Anthropic
@@ -132,7 +133,8 @@ async def extract_report(
 
     client = _get_client()
 
-    response = client.messages.create(
+    response = await asyncio.to_thread(
+        client.messages.create,
         model=settings.nlp_model,
         max_tokens=2000,
         system=_SYSTEM_PROMPT,
@@ -153,7 +155,10 @@ async def extract_report(
         raw_text = raw_text.strip("`")
         if raw_text.startswith("json"):
             raw_text = raw_text[4:]
-    data = json.loads(raw_text)
+    # Take the first JSON object only; the model sometimes appends a note
+    # after it, which made json.loads fail with 'Extra data'.
+    start = raw_text.find('{')
+    data, _ = json.JSONDecoder().raw_decode(raw_text[start:] if start >= 0 else raw_text)
 
     symptoms = [
         f for f in (_field(transcript, s) for s in data.get("symptoms", [])) if f

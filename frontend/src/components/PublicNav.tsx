@@ -16,13 +16,15 @@ function navItemClass(active: boolean) {
   }`
 }
 
-export function PublicNav() {
+export function PublicNav({ marketing = false }: { marketing?: boolean } = {}) {
+  // marketing: always show the public (signed-out) header, even when someone is
+  // signed in. The landing page uses this so it stays a plain landing page.
   const location = useLocation()
   const navigate = useNavigate()
   const { doctor, signOut: doctorSignOut } = useAuth()
   const { receptionist, signOut: receptionistSignOut } = useReceptionistAuth()
 
-  if (receptionist) {
+  if (receptionist && !marketing) {
     return (
       <div className="border-b border-rule/70 bg-white/75 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">
@@ -60,7 +62,7 @@ export function PublicNav() {
     )
   }
 
-  if (doctor) {
+  if (doctor && !marketing) {
     return (
       <div className="border-b border-rule/70 bg-white/75 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 sm:py-5">

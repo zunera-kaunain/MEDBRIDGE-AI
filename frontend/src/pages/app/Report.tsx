@@ -219,6 +219,8 @@ export default function ReportPage() {
   }, [sessionId])
 
   useEffect(() => {
+    // Fetch on mount; load() sets the loading state first, on purpose.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
   }, [load])
 
@@ -240,6 +242,8 @@ export default function ReportPage() {
   const medKey = report?.medications.map((m) => m.name.text).join('|') ?? ''
   useEffect(() => {
     if (!sessionId || !report) {
+      // Clear a stale result when there is no case sheet to check.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSafety(null)
       return
     }
@@ -326,20 +330,55 @@ export default function ReportPage() {
     }
   }
 
-  async function handleConfirm() {
+  async function handleConfirm(acknowledge = false) {
     if (!sessionId) return
+    if (!acknowledge) {
+      // Make the recipient visible before the (irreversible) confirm + auto-email.
+      const message = patient?.email
+        ? `Confirming locks this case sheet and emails it to ${patient.email}.\n\nIs that address correct?`
+        : 'Confirming locks this case sheet. There is no patient email on file, so nothing will be emailed.'
+      if (!window.confirm(message)) return
+    }
     setConfirming(true)
     setError('')
     try {
       const r = await api<Report>(`/api/sessions/${sessionId}/report/confirm`, {
         method: 'POST',
+        body: { acknowledge_warnings: acknowledge },
       })
       setReport(r)
       setStampTrigger((n) => n + 1)
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        // Server found allergy / interaction warnings: make the doctor decide.
+        const ok = window.confirm(
+          `${err.message}\n\nConfirm anyway? You are signing off with these warnings.`,
+        )
+        if (ok) {
+          setConfirming(false)
+          return handleConfirm(true)
+        }
+        setError('Not confirmed - review the safety warnings first.')
+        return
+      }
       setError(err instanceof Error ? err.message : 'Could not confirm case sheet')
     } finally {
       setConfirming(false)
+    }
+  }
+
+  const [resending, setResending] = useState(false)
+
+  async function handleResend() {
+    if (!sessionId) return
+    setResending(true)
+    setError('')
+    try {
+      setReport(await api<Report>(`/api/sessions/${sessionId}/report/resend`, { method: 'POST' }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send the email')
+    } finally {
+      setResending(false)
     }
   }
 
@@ -1000,7 +1039,7 @@ Back to patient
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {!report.confirmed ? (
               <div data-shortcut="confirm">
-                <Button onClick={handleConfirm} loading={confirming}>
+                <Button onClick={() => handleConfirm()} loading={confirming}>
                   Confirm Case Sheet
                 </Button>
               </div>
@@ -1009,6 +1048,25 @@ Back to patient
                 <span className="inline-block border border-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-seal">
                   Confirmed
                 </span>
+                {report.delivery && (
+                  <p className="mt-3 text-[13px] text-graphite" role="status">
+                    {report.delivery.status === 'sent' && `Case sheet emailed to ${report.delivery.to}.`}
+                    {report.delivery.status === 'skipped' && 'Not emailed: no patient email on file.'}
+                    {report.delivery.status === 'failed' && (
+                      <>
+                        <span className="text-flag">Could not email {report.delivery.to}.</span>{' '}
+                        <button
+                          type="button"
+                          onClick={handleResend}
+                          disabled={resending}
+                          className="underline underline-offset-2 hover:text-ink"
+                        >
+                          {resending ? 'Sending...' : 'Try again'}
+                        </button>
+                      </>
+                    )}
+                  </p>
+                )}
                 <ul className="mt-4 divide-y divide-rule border border-rule bg-white/80" aria-label="Actions for this case sheet">
                   {[
                     { label: 'View Patient Card', hint: 'Plain-language summary for the patient', onClick: () => navigate(`/app/sessions/${sessionId}/card`) },

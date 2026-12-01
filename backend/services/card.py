@@ -10,6 +10,7 @@ Sonnet rather than Haiku here: this text is read by a worried patient in
 their own language, and phrasing quality is directly visible.
 """
 
+import asyncio
 import json
 
 from anthropic import Anthropic
@@ -130,7 +131,8 @@ async def generate_card(
     language_name = _LANGUAGE_NAMES.get(language, "English")
     summary = _report_summary(report)
 
-    response = client.messages.create(
+    response = await asyncio.to_thread(
+        client.messages.create,
         model=settings.card_model,
         max_tokens=2500,
         system=_SYSTEM_PROMPT,

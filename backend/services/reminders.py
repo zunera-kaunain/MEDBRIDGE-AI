@@ -25,6 +25,9 @@ from services.followup import parse_followup_days
 CHECK_INTERVAL_SECONDS = 300  # 5 minutes
 
 
+MAX_ATTEMPTS = 5
+
+
 async def schedule_followup_reminder(report: Report, patient: Patient) -> Reminder | None:
     """Called right after a report is confirmed. Returns the created
     Reminder, or None if no reminder could be scheduled — no email on
@@ -42,10 +45,13 @@ async def schedule_followup_reminder(report: Report, patient: Patient) -> Remind
 
     send_at = utcnow() + timedelta(days=days)
 
+    doctor_doc = await db.doctors().find_one({"id": report.doctor_id})
+    doctor_name = (doctor_doc or {}).get("full_name")
+    who = f"Dr. {doctor_name.removeprefix('Dr. ').removeprefix('Dr ')}" if doctor_name else "your doctor"
     message_lines = [
         f"Hi {patient.full_name},",
         "",
-        "This is a reminder for your follow-up visit, as advised during your last consultation.",
+        f"This is a reminder for your follow-up visit, as advised by {who} during your last consultation.",
     ]
     if report.followup.instructions:
         message_lines.append(f"Instructions: {report.followup.instructions.text}")
@@ -66,24 +72,41 @@ async def schedule_followup_reminder(report: Report, patient: Patient) -> Remind
 
 async def _send_due_reminders() -> None:
     now = utcnow()
-    cursor = db.reminders().find({"sent": False, "send_at": {"$lte": now}})
+    cursor = db.reminders().find(
+        {"sent": False, "failed": {"$ne": True}, "send_at": {"$lte": now}}
+    )
     async for doc in cursor:
         reminder = Reminder(**doc)
+        # Claim it first, so two loops (or a restart) can never send it twice.
+        claim = await db.reminders().update_one(
+            {"id": reminder.id, "sent": False},
+            {"$set": {"sent": True, "sent_at": utcnow()}},
+        )
+        if claim.modified_count == 0:
+            continue
         try:
-            email_service.send_email(
+            # SMTP blocks, so keep it off the event loop.
+            await asyncio.to_thread(
+                email_service.send_email,
                 to_address=reminder.patient_email,
                 subject=f"Follow-up reminder for {reminder.patient_name}",
                 body=reminder.message,
             )
+        except Exception as exc:
+            attempts = reminder.attempts + 1
             await db.reminders().update_one(
                 {"id": reminder.id},
-                {"$set": {"sent": True, "sent_at": utcnow()}},
+                {
+                    "$set": {
+                        "sent": False,
+                        "sent_at": None,
+                        "attempts": attempts,
+                        # A bad address is not retried forever.
+                        "failed": attempts >= MAX_ATTEMPTS,
+                    }
+                },
             )
-        except Exception as exc:
-            # Don't let one bad address kill the loop — it stays unsent
-            # and is retried next cycle.
-            print(f"WARNING: could not send reminder {reminder.id} — {exc}")
-
+            print(f"WARNING: could not send reminder {reminder.id} (try {attempts}) - {exc}")
 
 async def run_reminder_loop() -> None:
     """Runs forever in the background, checking for due reminders."""

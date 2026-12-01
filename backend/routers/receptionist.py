@@ -64,6 +64,9 @@ async def suggest(
     return {"suggested_doctor_id": suggested_id}
 
 
+from services.short_id import next_short_id
+
+
 def _next_short_id(existing_count: int) -> str:
     """Same scheme as patients.py: A01, A02, ... A99, B01, ... — short
     enough to say out loud. Kept as its own copy rather than imported, to
@@ -94,10 +97,7 @@ async def register_patient(
             detail="Selected doctor not found",
         )
 
-    existing_count = await db.patients().count_documents(
-        {"doctor_id": payload.doctor_id}
-    )
-    short_id = _next_short_id(existing_count)
+    short_id = await next_short_id(payload.doctor_id)
 
     patient = Patient(
         doctor_id=payload.doctor_id,

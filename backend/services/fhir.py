@@ -58,7 +58,7 @@ def _condition_resources(report: Report, patient_id: str, encounter_id: str) -> 
                 "coding": [{"system": "http://hl7.org/fhir/sid/icd-10-cm", "code": icd.code, "display": icd.display}],
                 "text": d.text,
             }
-            if icd
+            if icd and icd.verified
             else {"text": d.text}
         )
         resources.append({
@@ -71,7 +71,17 @@ def _condition_resources(report: Report, patient_id: str, encounter_id: str) -> 
                 {
                     "url": "http://medbridge.local/fhir/StructureDefinition/confidence",
                     "valueDecimal": d.confidence,
-                }
+                },
+                # A code that nobody checked is carried as a suggestion, never as
+                # the diagnosis itself.
+                *(
+                    [{
+                        "url": "http://medbridge.local/fhir/StructureDefinition/suggested-icd10",
+                        "valueString": f"{icd.code} {icd.display} (unverified, {icd.source})",
+                    }]
+                    if icd and not icd.verified
+                    else []
+                ),
             ],
         })
     return resources
@@ -100,7 +110,7 @@ def _observation_resources(report: Report, patient_id: str, encounter_id: str) -
 
 
 def _medication_request_resources(
-    report: Report, patient_id: str, encounter_id: str
+    report: Report, patient_id: str, encounter_id: str, practitioner_id: str | None = None
 ) -> list[dict]:
     resources = []
     for i, m in enumerate(report.medications):
@@ -115,6 +125,10 @@ def _medication_request_resources(
                 "id": f"{report.id}-med-{i}",
                 "status": "active",
                 "intent": "order",
+                **({"authoredOn": report.confirmed_at.isoformat()} if report.confirmed_at else {}),
+                **({"requester": {"reference": f"Practitioner/{practitioner_id}"}} if practitioner_id else {}),
+                **({"authoredOn": report.confirmed_at.isoformat()} if report.confirmed_at else {}),
+                **({"requester": {"reference": f"Practitioner/{practitioner_id}"}} if practitioner_id else {}),
                 "medicationCodeableConcept": {"text": m.name.text},
                 "subject": {"reference": f"Patient/{patient_id}"},
                 "encounter": {"reference": f"Encounter/{encounter_id}"},
@@ -129,24 +143,89 @@ def _medication_request_resources(
     return resources
 
 
-def build_fhir_bundle(report: Report, session: Session, patient: Patient) -> dict:
-    """Assemble a FHIR Bundle for a CONFIRMED report.
+def _practitioner_resource(doctor) -> dict:
+    return {
+        "resourceType": "Practitioner",
+        "id": doctor.id,
+        "identifier": [
+            {
+                "system": "http://medbridge.local/fhir/NamingSystem/medical-council-registration",
+                "value": doctor.registration_number,
+                "assigner": {"display": doctor.state_medical_council},
+            }
+        ]
+        if doctor.registration_number
+        else [],
+        "name": [{"text": doctor.full_name}],
+        "qualification": (
+            [{"code": {"text": doctor.qualification}}] if doctor.qualification else []
+        ),
+    }
 
-    Callers must reject unconfirmed reports before reaching this function —
+
+def _composition_resource(
+    report: Report, session: Session, patient_id: str, doctor, resources: list[dict]
+) -> dict:
+    def refs(kind: str) -> list[dict]:
+        return [{"reference": f"{r['resourceType']}/{r['id']}"} for r in resources if r["resourceType"] == kind]
+
+    sections = []
+    for title, kind in (
+        ("Diagnosis", "Condition"),
+        ("Symptoms", "Observation"),
+        ("Medications", "MedicationRequest"),
+    ):
+        entries = refs(kind)
+        if entries:
+            sections.append({"title": title, "entry": entries})
+
+    return {
+        "resourceType": "Composition",
+        "id": f"{report.id}-composition",
+        "status": "final",
+        "type": {
+            "coding": [{"system": "http://loinc.org", "code": "11488-4", "display": "Consult note"}]
+        },
+        "subject": {"reference": f"Patient/{patient_id}"},
+        "encounter": {"reference": f"Encounter/{session.id}"},
+        "date": (report.confirmed_at or report.generated_at).isoformat(),
+        "author": [{"reference": f"Practitioner/{doctor.id}"}] if doctor else [],
+        "title": "Consultation case sheet",
+        "section": sections,
+    }
+
+
+def build_fhir_bundle(report: Report, session: Session, patient: Patient, doctor=None) -> dict:
+    """Assemble a FHIR Bundle (type "document") for a CONFIRMED report.
+
+    Callers must reject unconfirmed reports before reaching this function -
     an export is a clinical document and should not be produced from
     unreviewed AI output, same rule as the patient card.
+
+    Not yet run through an official FHIR validator.
     """
     patient_res = _patient_resource(patient)
     encounter_res = _encounter_resource(session, patient.id)
+    practitioner_id = doctor.id if doctor else None
 
-    entries = [patient_res, encounter_res]
-    entries += _condition_resources(report, patient.id, session.id)
-    entries += _observation_resources(report, patient.id, session.id)
-    entries += _medication_request_resources(report, patient.id, session.id)
+    body = []
+    body += _condition_resources(report, patient.id, session.id)
+    body += _observation_resources(report, patient.id, session.id)
+    body += _medication_request_resources(report, patient.id, session.id, practitioner_id)
 
+    entries = [_composition_resource(report, session, patient.id, doctor, body)]
+    entries += [patient_res, encounter_res]
+    if doctor:
+        entries.append(_practitioner_resource(doctor))
+    entries += body
+
+    base = "http://medbridge.local/fhir"
     return {
         "resourceType": "Bundle",
+        "identifier": {"system": f"{base}/bundle-id", "value": report.id},
         "type": "document",
-        "timestamp": report.confirmed_at.isoformat() if report.confirmed_at else None,
-        "entry": [{"resource": r} for r in entries],
+        "timestamp": (report.confirmed_at or report.generated_at).isoformat(),
+        "entry": [
+            {"fullUrl": f"{base}/{r['resourceType']}/{r['id']}", "resource": r} for r in entries
+        ],
     }

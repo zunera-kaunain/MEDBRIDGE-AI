@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 import database as db
-from middleware.auth import get_current_doctor
+from middleware.auth import get_approved_doctor
 from models.common import new_id, utcnow
 from models.doctor import Doctor
 
@@ -54,7 +54,7 @@ async def _check_patient(patient_id: str, doctor_id: str) -> None:
 
 
 @router.get("/{patient_id}/vitals", response_model=list[Vitals])
-async def list_vitals(patient_id: str, current: Doctor = Depends(get_current_doctor)):
+async def list_vitals(patient_id: str, current: Doctor = Depends(get_approved_doctor)):
     await _check_patient(patient_id, current.id)
     docs = (
         await db.vitals()
@@ -67,7 +67,7 @@ async def list_vitals(patient_id: str, current: Doctor = Depends(get_current_doc
 
 @router.post("/{patient_id}/vitals", response_model=Vitals, status_code=201)
 async def add_vitals(
-    patient_id: str, payload: VitalsCreate, current: Doctor = Depends(get_current_doctor)
+    patient_id: str, payload: VitalsCreate, current: Doctor = Depends(get_approved_doctor)
 ):
     await _check_patient(patient_id, current.id)
     v = Vitals(patient_id=patient_id, doctor_id=current.id, **payload.model_dump())
@@ -77,7 +77,7 @@ async def add_vitals(
 
 @router.delete("/{patient_id}/vitals/{vitals_id}", status_code=204)
 async def delete_vitals(
-    patient_id: str, vitals_id: str, current: Doctor = Depends(get_current_doctor)
+    patient_id: str, vitals_id: str, current: Doctor = Depends(get_approved_doctor)
 ) -> None:
     await _check_patient(patient_id, current.id)
     res = await db.vitals().delete_one(

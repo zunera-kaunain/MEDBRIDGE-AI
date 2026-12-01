@@ -47,7 +47,7 @@ async def test_bad_verification_token_is_rejected(client):
 async def test_admin_is_told_and_decides_privately(client, no_real_email):
     from services import admin_review
 
-    headers, _ = await make_doctor(client)  # submits the profile -> admin email
+    headers, _ = await make_doctor(client, approved=False)  # submits the profile -> admin email
     notice = [m for m in no_real_email if m[0] == "medbridgeai@gmail.com"]
     assert notice and "admin_tool.py approve" in notice[0][2]
     assert "http" not in notice[0][2]  # no link to click

@@ -140,7 +140,8 @@ async def reset_password(payload: ResetPasswordRequest) -> MessageResponse:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     result = await _accounts(record["role"]).update_one(
-        {"id": record["account_id"]}, {"$set": {"hashed_password": hashed}}
+        {"id": record["account_id"]},
+        {"$set": {"hashed_password": hashed}, "$inc": {"token_version": 1}},
     )
     if result.matched_count == 0:
         raise invalid

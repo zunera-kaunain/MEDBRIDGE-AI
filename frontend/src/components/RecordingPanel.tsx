@@ -30,10 +30,13 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
   const [partialText, setPartialText] = useState('')
   const [finalLines, setFinalLines] = useState<string[]>([])
   const [elapsed, setElapsed] = useState(0)
+  const [error, setError] = useState('')
+  const [finishing, setFinishing] = useState(false)
 
   const wsRef = useRef<WebSocket | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const processorRef = useRef<ScriptProcessorNode | null>(null)
+  const flushPcmRef = useRef<(() => void) | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const timerRef = useRef<number | null>(null)
 
@@ -41,10 +44,11 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
     setPartialText('')
     setFinalLines([])
     setElapsed(0)
+    setError('')
 
     const token = getToken()
     if (!token) {
-      console.error('Not signed in — cannot start recording.')
+      setError('You are signed out. Please sign in again.')
       return
     }
 
@@ -60,17 +64,37 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
         setFinalLines((prev) => [...prev, data.segment.text])
         setPartialText('')
       } else if (data.type === 'error') {
-        console.error('Transcription error:', data.message)
+        setError('Transcription problem. Check the connection and try again.')
       }
     }
 
     ws.onclose = (event) => {
       if (event.code === 1008) {
-        console.error('Recording connection was rejected — please sign in again.')
+        setError(
+          'Recording was refused. Confirm patient consent first, or sign in again. A confirmed case sheet cannot be re-recorded.',
+        )
+      } else if (event.code !== 1000 && event.code !== 1005) {
+        setError('Connection to the server was lost. Press Stop, then Start to continue.')
       }
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    let stream: MediaStream
+    try {
+      // Ask the browser to clean the signal before it reaches us: remove
+      // background noise and echo, and even out the volume.
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
+    } catch {
+      ws.close()
+      setError('Microphone not available. Allow microphone access in the browser and try again.')
+      return
+    }
     streamRef.current = stream
 
     const audioCtx = new AudioContext({ sampleRate: 16000 })
@@ -103,6 +127,19 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
       }
     }
 
+    // On stop, send whatever is left (under one second) instead of dropping it.
+    // It is padded with silence to a full second, which is what the server expects.
+    flushPcmRef.current = () => {
+      if (pcmBuffer.length === 0 || ws.readyState !== WebSocket.OPEN) return
+      const int16 = new Int16Array(samplesPerSecond)
+      for (let i = 0; i < pcmBuffer.length && i < samplesPerSecond; i++) {
+        const s = Math.max(-1, Math.min(1, pcmBuffer[i]))
+        int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff
+      }
+      pcmBuffer = []
+      ws.send(int16.buffer)
+    }
+
     source.connect(processor)
     processor.connect(audioCtx.destination)
 
@@ -114,9 +151,10 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
   }
 
   function stopRecording() {
-    wsRef.current?.send('stop')
-    wsRef.current?.close()
+    const ws = wsRef.current
 
+    flushPcmRef.current?.()
+    flushPcmRef.current = null
     processorRef.current?.disconnect()
     audioCtxRef.current?.close()
     streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -124,7 +162,25 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
     if (timerRef.current) window.clearInterval(timerRef.current)
 
     setRecording(false)
-    navigate(`/app/sessions/${sessionId}/report`)
+
+    const openReport = () => navigate(`/app/sessions/${sessionId}/report`)
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      openReport()
+      return
+    }
+
+    // The server still has to transcribe the last few seconds of audio and
+    // save the transcript. Closing the connection now, or opening the report
+    // straight away, could build the case sheet from a cut-off transcript.
+    // So wait until the server closes the connection (it does so when it is
+    // finished), with a time limit so the screen can never hang.
+    setFinishing(true)
+    const giveUp = window.setTimeout(openReport, 30000)
+    ws.addEventListener('close', () => {
+      window.clearTimeout(giveUp)
+      openReport()
+    })
+    ws.send('stop')
   }
 
   async function discardConsultation() {
@@ -169,8 +225,9 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
             <Button
               onClick={recording ? stopRecording : startRecording}
               variant={recording ? 'quiet' : 'primary'}
+              disabled={finishing}
             >
-              {recording ? 'Stop Recording' : 'Start Recording'}
+              {finishing ? 'Finishing transcript...' : recording ? 'Stop Recording' : 'Start Recording'}
             </Button>
           </div>
           <button
@@ -180,6 +237,12 @@ export function RecordingPanel({ sessionId }: { sessionId: string }) {
             Discard
           </button>
         </div>
+
+        {error && (
+          <p role="alert" className="mt-4 border border-flag px-3 py-2 text-sm text-flag">
+            {error}
+          </p>
+        )}
 
         <div className="mt-7 min-h-[120px] space-y-3 border-t border-rule pt-6">
           {finalLines.length === 0 && !partialText && (

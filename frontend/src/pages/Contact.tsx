@@ -7,7 +7,7 @@ const EMAIL = 'medbridgeai@gmail.com'
 export default function Contact() {
   return (
     <div className="min-h-screen">
-      <PublicNav />
+      <PublicNav marketing />
 
       <div className="mx-auto max-w-4xl px-6 py-20">
         <BackButton fallback="/" className="mb-8" />

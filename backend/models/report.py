@@ -46,6 +46,9 @@ class IcdCode(BaseModel):
     system: str = "ICD-10-CM"
     display: str
     verified: bool
+    # Where the code came from: "curated" (project table), "nlm" (top text
+    # match in the NLM database, not checked against the case) or "ai" (guess).
+    source: str = "curated"
 
 
 class InteractionWarning(BaseModel):
@@ -59,6 +62,15 @@ class InteractionWarning(BaseModel):
     drug_b: str
     severity: str          # "high" or "moderate"
     description: str
+
+
+class DeliveryStatus(BaseModel):
+    """What happened when the confirmed case sheet was emailed to the patient."""
+
+    status: str                       # "sent" | "failed" | "skipped"
+    to: str | None = None
+    at: datetime | None = None
+    error: str | None = None          # short reason, never the full server error
 
 
 class Report(BaseModel):
@@ -80,6 +92,7 @@ class Report(BaseModel):
     generated_at: datetime = Field(default_factory=utcnow)
     confirmed: bool = False
     confirmed_at: datetime | None = None
+    delivery: DeliveryStatus | None = None
 
 
 class ReferralCreate(BaseModel):

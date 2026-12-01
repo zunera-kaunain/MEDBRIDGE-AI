@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 import database as db
-from middleware.auth import get_current_doctor
+from middleware.auth import get_approved_doctor
 from models.doctor import Doctor
 from models.report import Report
 from services import patient_chat as chat_service
@@ -24,7 +24,7 @@ class AskResponse(BaseModel):
 async def ask_about_patient(
     patient_id: str,
     payload: AskRequest,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> AskResponse:
     patient_doc = await db.patients().find_one(
         {"id": patient_id, "doctor_id": current.id}

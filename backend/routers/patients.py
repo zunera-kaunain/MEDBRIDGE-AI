@@ -13,11 +13,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 import database as db
-from middleware.auth import get_current_doctor
+from middleware.auth import get_approved_doctor
 from models.doctor import Doctor
 from models.patient import Patient, PatientCreate, PatientSummary, PatientUpdate
 from models.report import Report
 from models.session import Session
+
+from services.short_id import next_short_id
 
 router = APIRouter(prefix="/api/patients", tags=["patients"])
 
@@ -32,10 +34,9 @@ def _next_short_id(existing_count: int) -> str:
 @router.post("", response_model=Patient, status_code=201)
 async def create_patient(
     payload: PatientCreate,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Patient:
-    existing_count = await db.patients().count_documents({"doctor_id": current.id})
-    short_id = _next_short_id(existing_count)
+    short_id = await next_short_id(current.id)
 
     patient = Patient(doctor_id=current.id, short_id=short_id, **payload.model_dump())
     await db.patients().insert_one(patient.model_dump())
@@ -46,7 +47,7 @@ async def create_patient(
 async def list_patients(
     q: str | None = Query(None, description="Search name, phone, or short ID"),
     limit: int = Query(50, le=200),
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> list[PatientSummary]:
     """List or search this doctor's patients, most recently seen first.
 
@@ -107,7 +108,7 @@ class QueueEntry(BaseModel):
 
 @router.get("/queue", response_model=list[QueueEntry])
 async def waiting_queue(
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> list[QueueEntry]:
     """Patients the front desk registered for this doctor in the last 24
     hours who have not started a consultation yet, longest-waiting first.
@@ -192,7 +193,7 @@ def _med_line(m) -> str:
 @router.get("/{patient_id}/overview", response_model=PatientOverview)
 async def patient_overview(
     patient_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> PatientOverview:
     """Pre-consultation brief + visit timeline, built only from CONFIRMED
     case sheets (the same rule as the patient chat and the patient card):
@@ -268,7 +269,7 @@ async def _owned_patient(patient_id: str, doctor_id: str) -> Patient:
 @router.get("/{patient_id}", response_model=Patient)
 async def get_patient(
     patient_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Patient:
     return await _owned_patient(patient_id, current.id)
 
@@ -277,11 +278,16 @@ async def get_patient(
 async def update_patient(
     patient_id: str,
     payload: PatientUpdate,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> Patient:
     await _owned_patient(patient_id, current.id)  # ownership check
 
-    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    sent = payload.model_dump(exclude_unset=True)
+    updates = {k: v for k, v in sent.items() if v is not None}
+    # Optional contact fields can be cleared by sending an empty value.
+    for key in ("phone", "email", "abha_id"):
+        if key in sent and not sent[key]:
+            updates[key] = None
     if updates:
         await db.patients().update_one(
             {"id": patient_id, "doctor_id": current.id},
@@ -294,7 +300,7 @@ async def update_patient(
 @router.delete("/{patient_id}", status_code=204)
 async def delete_patient(
     patient_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> None:
     """Permanently delete a patient and every session, report, and patient
     card belonging to them. Irreversible — no undo, no soft-delete.
@@ -311,6 +317,8 @@ async def delete_patient(
         await db.patient_cards().delete_many({"session_id": {"$in": session_ids}})
         await db.sessions().delete_many({"patient_id": patient_id})
     await db.vitals().delete_many({"patient_id": patient_id})
+    await db.reminders().delete_many({"patient_id": patient_id})
+    await db.referral_summaries().delete_many({"session_id": {"$in": session_ids}})
 
     await db.patients().delete_one({"id": patient_id, "doctor_id": current.id})
 
@@ -318,7 +326,7 @@ async def delete_patient(
 @router.get("/{patient_id}/history", response_model=list[Session])
 async def patient_history(
     patient_id: str,
-    current: Doctor = Depends(get_current_doctor),
+    current: Doctor = Depends(get_approved_doctor),
 ) -> list[Session]:
     """Consultation history, newest first."""
     await _owned_patient(patient_id, current.id)  # ownership check
