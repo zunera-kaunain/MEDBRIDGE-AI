@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # in the target language, so it is NOT emailed automatically by default.
     # Set AUTO_SEND_CARD=true in .env to restore the old behaviour.
     auto_send_card: bool = False
+    # Spoken (MP3) version of the patient card via gTTS. Sends the card's
+    # medical text to Google's TTS service. Set TTS_ENABLED=false to turn off.
+    tts_enabled: bool = True
 
     # Lets doctors re-run the paid / heavy evaluations from the UI.
     enable_eval_runs: bool = False

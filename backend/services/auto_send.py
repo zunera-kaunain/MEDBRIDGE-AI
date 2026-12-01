@@ -20,6 +20,7 @@ from models.patient import Patient
 from models.report import PatientCard, ReferralSummary, Report
 from services import email as email_service
 from services import pdf as pdf_service
+from services import tts as tts_service
 from services import whatsapp as whatsapp_service
 
 logger = logging.getLogger(__name__)
@@ -88,21 +89,33 @@ async def send_card_to_patient(card: PatientCard, patient: Patient) -> None:
     if patient.email:
         try:
             pdf_bytes = await pdf_service.build_card_pdf(card, patient.full_name)
+            attachments = [
+                email_service.EmailAttachment(
+                    filename=f"card-{patient.short_id}-{card.language.value}.pdf",
+                    content=pdf_bytes,
+                )
+            ]
+            audio = await asyncio.to_thread(tts_service.card_audio, card)
+            if audio:
+                attachments.append(
+                    email_service.EmailAttachment(
+                        filename=f"card-{patient.short_id}-{card.language.value}.mp3",
+                        content=audio,
+                        mime_subtype="mpeg",
+                    )
+                )
             await asyncio.to_thread(
                 email_service.send_email_with_attachments,
                 to_address=patient.email,
                 subject=f"Visit summary for {patient.full_name}",
                 body=(
                     f"Dear {patient.full_name},\n\n"
-                    "Your visit summary is attached.\n\n"
+                    "Your visit summary is attached"
+                    + (" (with an audio version you can listen to)" if audio else "")
+                    + ".\n\n"
                     "Regards,\nMedBridge AI"
                 ),
-                attachments=[
-                    email_service.EmailAttachment(
-                        filename=f"card-{patient.short_id}-{card.language.value}.pdf",
-                        content=pdf_bytes,
-                    )
-                ],
+                attachments=attachments,
             )
         except Exception:
             logger.exception("Auto-send: card email failed for patient %s", patient.id)

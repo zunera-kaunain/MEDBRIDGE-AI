@@ -39,6 +39,7 @@ def send_email_with_attachments(
     subject: str,
     body: str,
     attachments: list[EmailAttachment],
+    html: str | None = None,
 ) -> None:
     """Same as send_email, but attaches one or more files (e.g. PDFs).
 
@@ -53,7 +54,13 @@ def send_email_with_attachments(
     msg["Subject"] = subject
     msg["From"] = settings.smtp_email
     msg["To"] = to_address
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    if html:
+        alt = MIMEMultipart("alternative")
+        alt.attach(MIMEText(body, "plain", "utf-8"))
+        alt.attach(MIMEText(html, "html", "utf-8"))
+        msg.attach(alt)
+    else:
+        msg.attach(MIMEText(body, "plain", "utf-8"))
 
     for attachment in attachments:
         part = MIMEApplication(attachment.content, _subtype=attachment.mime_subtype)

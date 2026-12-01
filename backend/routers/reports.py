@@ -11,13 +11,15 @@ content the doctor has not signed off on.
 from services import pdf as pdf_service
 from services import prescription as prescription_service
 from services import email as email_service
+from services import tts as tts_service
+from services import card_email
 from fastapi.responses import Response
 from datetime import datetime, timezone
 
 import asyncio
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 
 import database as db
 from middleware.auth import get_approved_doctor
@@ -44,6 +46,10 @@ class EmailCardRequest(BaseModel):
     to_email: str
 
 
+class ReportEmailRequest(BaseModel):
+    to_email: EmailStr
+
+
 class EmailReferralRequest(BaseModel):
     to_email: str
 
@@ -58,7 +64,12 @@ async def _send_email_or_502(**kwargs) -> None:
     """Send mail without freezing the server, and turn a mail failure into a
     clear error instead of a 500."""
     try:
-        await asyncio.to_thread(email_service.send_email, **kwargs)
+        if kwargs.get("attachments") or kwargs.get("html"):
+            kwargs.setdefault("attachments", [])
+            await asyncio.to_thread(email_service.send_email_with_attachments, **kwargs)
+        else:
+            kwargs.pop("attachments", None)
+            await asyncio.to_thread(email_service.send_email, **kwargs)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -417,6 +428,44 @@ async def resend_report_email(
     return Report(**await db.reports().find_one({"session_id": session_id}))
 
 
+@router.post("/{session_id}/report/email")
+async def email_report(
+    session_id: str,
+    payload: ReportEmailRequest,
+    current: Doctor = Depends(get_approved_doctor),
+) -> dict:
+    """Email the confirmed case sheet (PDF) to any address the doctor types.
+    Separate from the automatic send, which goes to the email on file."""
+    session = await _owned_session(session_id, current.id)
+    doc = await db.reports().find_one({"session_id": session_id})
+    if doc is None or not doc.get("confirmed"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only a confirmed case sheet can be sent",
+        )
+    report = Report(**doc)
+    patient = await _owned_patient(session.patient_id, current.id)
+
+    pdf_bytes = await asyncio.to_thread(
+        pdf_service.build_report_pdf, report, patient, current
+    )
+    await _send_email_or_502(
+        to_address=payload.to_email,
+        subject=f"Your visit case sheet - {patient.full_name}",
+        body=(
+            f"Dear {patient.full_name},\n\n"
+            f"Your visit case sheet from Dr. {current.full_name} is attached.\n\n"
+            "Regards,\nMedBridge AI"
+        ),
+        attachments=[
+            email_service.EmailAttachment(
+                filename=f"case-sheet-{patient.short_id}.pdf", content=pdf_bytes
+            )
+        ],
+    )
+    return {"sent": True}
+
+
 @router.post("/{session_id}/referral", response_model=ReferralSummary, status_code=201)
 async def create_referral(
     session_id: str,
@@ -682,20 +731,39 @@ async def email_card(
 
     patient = await _owned_patient(session.patient_id, current.id)
 
-    body_lines = [
-        card.greeting, "", card.condition_explanation, "",
-        "Medicines:", *[f"- {m}" for m in card.medication_instructions], "",
-        card.followup_instructions,
-    ]
-    if card.warning_signs:
-        body_lines += ["", "Return immediately if:", *[f"- {w}" for w in card.warning_signs]]
+    attachments = []
+    try:
+        pdf_bytes = await pdf_service.build_card_pdf(card, patient.full_name)
+        attachments.append(
+            email_service.EmailAttachment(
+                filename=f"card-{patient.short_id}-{language.value}.pdf", content=pdf_bytes
+            )
+        )
+    except Exception:
+        pass  # the text body below still carries the whole card
+    audio = await asyncio.to_thread(tts_service.card_audio, card)
+    if audio:
+        attachments.append(
+            email_service.EmailAttachment(
+                filename=f"card-{patient.short_id}-{language.value}.mp3",
+                content=audio,
+                mime_subtype="mpeg",
+            )
+        )
 
+    plain, html = card_email.build_card_email(
+        card,
+        audio_attached=bool(audio),
+        pdf_attached=any(a.filename.endswith(".pdf") for a in attachments),
+    )
     await _send_email_or_502(
         to_address=payload.to_email,
         subject=f"Visit summary for {patient.full_name}",
-        body="\n".join(body_lines),
+        body=plain,
+        html=html,
+        attachments=attachments,
     )
-    return {"sent": True}
+    return {"sent": True, "audio_attached": bool(audio)}
 
 
 @router.get("/{session_id}/fhir")
@@ -839,6 +907,33 @@ async def send_prescription(
             + " - MedBridge AI",
         )
     return {"email_sent": email_sent, "whatsapp_sent": whatsapp_sent}
+
+
+@router.get("/{session_id}/card/audio")
+async def card_audio(
+    session_id: str,
+    language: Language,
+    current: Doctor = Depends(get_approved_doctor),
+) -> Response:
+    """Spoken (MP3) version of the patient card, in its own language."""
+    await _owned_session(session_id, current.id)
+
+    card_doc = await db.patient_cards().find_one(
+        {"session_id": session_id, "language": language.value}
+    )
+    if card_doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Card not generated yet"
+        )
+    card = PatientCard(**card_doc)
+
+    audio = await asyncio.to_thread(tts_service.card_audio, card)
+    if audio is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Audio is not available right now. Check the internet connection.",
+        )
+    return Response(content=audio, media_type="audio/mpeg")
 
 
 @router.get("/{session_id}/card/pdf")

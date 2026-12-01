@@ -13,3 +13,4 @@ certifi==2026.11.20
 faster-whisper==1.2.1
 playwright==1.62.0
 reportlab==5.0.0
+gTTS==2.5.4

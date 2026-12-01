@@ -64,6 +64,11 @@ export default function PatientCardPage() {
   const [emailAddress, setEmailAddress] = useState('')
   const [sendingEmail, setSendingEmail] = useState(false)
   const [emailSent, setEmailSent] = useState(false)
+  const [reportEmail, setReportEmail] = useState('')
+  const [sendingReport, setSendingReport] = useState(false)
+  const [reportSent, setReportSent] = useState(false)
+  const [audioLoading, setAudioLoading] = useState(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
 
   // Guards so the default-language-from-patient and the one-time
   // auto-generate each only ever run once, not on every re-render.
@@ -163,6 +168,30 @@ export default function PatientCardPage() {
     }
   }
 
+  async function handleListen() {
+    if (!sessionId || audioLoading) return
+    setAudioLoading(true)
+    setError('')
+    try {
+      const res = await fetch(
+        `/api/sessions/${sessionId}/card/audio?language=${language}`,
+        { headers: { Authorization: `Bearer ${localStorage.getItem('medbridge_token')}` } },
+      )
+      if (!res.ok) throw new Error('Audio is not available right now. Check the internet connection.')
+      const blob = await res.blob()
+      audioRef.current?.pause()
+      const url = URL.createObjectURL(blob)
+      const audio = new Audio(url)
+      audio.onended = () => URL.revokeObjectURL(url)
+      audioRef.current = audio
+      await audio.play()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not play audio')
+    } finally {
+      setAudioLoading(false)
+    }
+  }
+
   function handleWhatsAppShare() {
     if (!card || !patient?.phone) return
     const link = buildWhatsAppLink(patient.phone, cardToMessage(card))
@@ -190,6 +219,29 @@ export default function PatientCardPage() {
       setError(err instanceof Error ? err.message : 'Could not send email')
     } finally {
       setSendingEmail(false)
+    }
+  }
+
+  // Pre-fill the case-sheet box with the patient's email, once, if they have one.
+  useEffect(() => {
+    if (patient?.email) setReportEmail((cur) => cur || patient.email!)
+  }, [patient])
+
+  async function handleReportEmailSend() {
+    if (!sessionId || !reportEmail) return
+    setSendingReport(true)
+    setError('')
+    setReportSent(false)
+    try {
+      await api(`/api/sessions/${sessionId}/report/email`, {
+        method: 'POST',
+        body: { to_email: reportEmail },
+      })
+      setReportSent(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send the case sheet')
+    } finally {
+      setSendingReport(false)
     }
   }
 
@@ -297,6 +349,7 @@ Back to patient
 
           <ul className="mt-6 divide-y divide-rule border border-rule bg-white/80" aria-label="Share this card">
             {[
+              { label: audioLoading ? 'Preparing audio...' : 'Listen', hint: 'Hear the card read aloud in this language', onClick: handleListen, show: true },
               { label: 'Export PDF', hint: 'Download the card as a PDF', onClick: handleExportPdf, show: true },
               { label: 'Share via WhatsApp', hint: 'Opens WhatsApp with the message ready', onClick: handleWhatsAppShare, show: !!patient?.phone },
               { label: 'Share via SMS', hint: 'Opens your messages app with the text ready', onClick: handleSmsShare, show: !!patient?.phone },
@@ -341,6 +394,37 @@ Back to patient
                   {sendingEmail ? 'Sending...' : 'Send'}
                 </button>
                 {emailSent && (
+                  <span role="status" className="font-mono text-[11px] uppercase tracking-[0.12em] text-seal">
+                    Sent
+                  </span>
+                )}
+              </div>
+            </li>
+            <li className="px-5 py-3.5">
+              <label htmlFor="report-email" className="block font-mono text-[12px] uppercase tracking-[0.14em] text-ink">
+                Email case sheet
+              </label>
+              <span className="block text-[13px] text-graphite">Send the confirmed visit report (PDF) to any email</span>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  id="report-email"
+                  type="email"
+                  value={reportEmail}
+                  onChange={(e) => {
+                    setReportEmail(e.target.value)
+                    setReportSent(false)
+                  }}
+                  placeholder="patient@email.com"
+                  className="min-w-[220px] flex-1 border border-rule bg-white px-3 py-2 font-mono text-[12px] outline-none focus:border-seal"
+                />
+                <button
+                  onClick={handleReportEmailSend}
+                  disabled={sendingReport || !reportEmail}
+                  className="border border-seal bg-seal px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper transition-colors hover:opacity-90 disabled:opacity-50"
+                >
+                  {sendingReport ? 'Sending...' : 'Send'}
+                </button>
+                {reportSent && (
                   <span role="status" className="font-mono text-[11px] uppercase tracking-[0.12em] text-seal">
                     Sent
                   </span>
